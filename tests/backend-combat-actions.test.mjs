@@ -265,3 +265,19 @@ test('manual HP blocks all automatic changes for the room including GM and stale
  actions.settings(roomId,true,{weapon:false,ability:false,autoHp:true});
  assert.equal(actions.getSettings(roomId).autoHp,true);
 });
+
+test('companion combat updates the saved sheet only through GM resolution',()=>{
+ const f=fixture();
+ f.db.prepare("UPDATE characters SET kind='npc' WHERE id=?").run(f.target);
+ const data={npcCategory:'companions',hp_curr:8,hp_max:25,npcStats:{ac:15}};
+ f.db.prepare('UPDATE character_details SET data_json=? WHERE character_id=?').run(JSON.stringify(data),f.target);
+ const hit=f.insert({kind:'weapon',rolls:[16],total:19,damage:{total:5}});
+ assert.throws(()=>f.actions.apply(roomId,'player1',false,f.request(hit)),/GM/);
+ assert.equal(f.actions.apply(roomId,'gm',true,f.request(hit)).needsNpcUpdate,false);
+ assert.equal(f.stats().hp_curr,3);
+ const heal=f.insert({kind:'ability',effectType:'heal',damage:{total:6}});
+ f.actions.apply(roomId,'gm',true,f.request(heal));
+ assert.equal(f.stats().hp_curr,9);
+ assert.equal(f.stats().hp_max,25);
+ f.db.close();
+});

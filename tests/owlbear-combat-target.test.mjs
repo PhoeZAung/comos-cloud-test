@@ -68,3 +68,12 @@ test('round one uses flat AC until the first turn starts, including after a reor
  assert.deepEqual(turnForViewer({...next,id:fighter.id},[fighter]).started,[fighter.id]);
  assert.equal(choose({...start,manual:true,selection:[]}),null);
 });
+
+test('saved companions act as allies and can receive healing',()=>{
+ const companion={...white,id:'pet',siteId:null,npcId:'pet-sheet',companion:true,isNpc:false};
+ const battle=[fighter,companion,enemy];
+ const heal=choose({kind:'ability',battle,row:{effect_type:'heal',damage:'1d6'},selection:['pet']});
+ assert.equal(heal.targetId,'pet');
+ assert.equal(choose({battle,admin:true,characterId:'pet-sheet',turn:{id:'pet',round:2}}).targetId,enemy.id);
+ assert.throws(()=>choose({battle,selection:['pet']}),/opposing/);
+});

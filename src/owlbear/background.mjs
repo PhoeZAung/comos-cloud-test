@@ -49,7 +49,7 @@ async function start(){
   focus.recommend(target?.id||null);
   // NPC record IDs are visible only to an authenticated GM, for matching
   // their opened Cosmos sheet to the acting Owlbear token.
-  const viewerBattle=allowed()?battle.map(row=>row.isNpc?{...row,npcId:items.find(item=>item.id===row.id)?.metadata?.[BATTLE]?.npcId||null}:row):battle;
+  const viewerBattle=allowed()?battle.map(row=>row.isNpc||row.companion?{...row,npcId:items.find(item=>item.id===row.id)?.metadata?.[BATTLE]?.npcId||null}:row):battle;
   bus?.send({type:'state',admin:allowed(),gm,recommendTarget:allowed()&&recommendEnabled,
    validation:validationFrom(room),approvals:allowed()?[...approvals.values()].map(({requestId,actorName,targetName,kind,at})=>({requestId,actorName,targetName,kind,at})):[],
    editableIds:party.filter(row=>canEditParty(row.id)).map(row=>row.id),
@@ -127,7 +127,7 @@ async function start(){
   if(typeof value!=='string'||!/^[a-f0-9]{64}$/.test(value))return;
   const candidate=connection(value),capabilities=await candidate.call('capabilities');grant?.close();grant=candidate;token=value;admin=capabilities.admin===true;npcDirectory=null;npcDirectoryAt=0;npcIntCache.clear();editableIds=new Set();if(capabilities.scope==='sheet'){const owned=await candidate.call('list');editableIds=new Set(owned.map(row=>row.id));}commits.clear();publish();bus.send({type:'grant',token});
  }
- async function npcStatsForToken(name){
+ async function npcStatsForToken(name,selectedId){
   if(!allowed()||!grant)return null;
   const current=grant;
   if(!npcDirectory||Date.now()-npcDirectoryAt>30000){
@@ -136,13 +136,44 @@ async function start(){
   }
   const all=await npcDirectory;
   if(grant!==current||!allowed())throw Error('NPC access changed. Reconnect Cosmos.');
-  const npc=uniqueNpcForToken(name,all);
+  const npc=selectedId?all.find(row=>row.id===selectedId):uniqueNpcForToken(name,all);
+  if(selectedId&&!npc)throw Error('This saved sheet is unavailable.');
   if(!npc)return null;
   const response=await current.call('api',{method:'GET',path:'/api/v1/character-records/'+npc.id});
   if(grant!==current||!allowed())throw Error('NPC access changed. Reconnect Cosmos.');
   if(response.status!==200||response.data?.character?.id!==npc.id)throw Error('Could not read matching NPC sheet.');
   return npcBattleStats(response.data.character);
  }
+ async function updateCompanion(character,generation){
+  if(!ready||generation!==epoch||!allowed()||character?.data?.npcCategory!=='companions')return;
+  const stats=npcBattleStats(character);
+  if(!stats)return;
+  const ids=items.filter(item=>item.metadata?.[BATTLE]?.companion&&item.metadata[BATTLE].npcId===character.id).map(item=>item.id);
+  if(!ids.length)return;
+  await OBR.scene.items.updateItems(ids,drafts=>{
+   for(const item of drafts){
+    const state=item.metadata[BATTLE];
+    if(!state?.companion||state.npcId!==character.id||state.revision>=character.revision)continue;
+    for(const key of ['hp','hpMax','hpTemp','mp','mpMax','ac','touch','flat','cmd','revision'])state[key]=stats[key];
+   }
+  });
+ }
+ let syncingCompanions=false;
+ async function syncCompanions(){
+  if(syncingCompanions||!ready||!allowed()||!grant)return;
+  const generation=epoch,current=grant;
+  syncingCompanions=true;
+  try{
+   for(const item of items){
+    const state=item.metadata?.[BATTLE];
+    if(!state?.enabled||!state.companion)continue;
+    if(generation!==epoch||current!==grant||!allowed())break;
+    const response=await current.call('api',{method:'GET',path:'/api/v1/character-records/'+state.npcId+'?revision='+state.revision});
+    if(response.status===200&&response.data.character)await updateCompanion(response.data.character,generation);
+   }
+  }finally{syncingCompanions=false;}
+ }
+ const companionTimer=setInterval(()=>void syncCompanions().catch(e=>console.warn('Companion refresh:',e.message)),3000);
  async function siteStats(id,revision,stats){
   if(!canEditParty(id))throw Error('Connect your Cosmos account to edit your own character.');
   const last=commits.get(id),expected=last&&revision===last.from?last.to:revision;
@@ -153,11 +184,11 @@ async function start(){
   const actor=rows().find(row=>row.id===request.actorTokenId);
   const target=rows().find(row=>row.id===request.targetTokenId);
   if(!actor||!target||!actor.available||!target.available)throw Error('Combatants are no longer in battle.');
-  const actorSheetId=actor.isNpc?items.find(item=>item.id===actor.id)?.metadata?.[BATTLE]?.npcId:actor.siteId;
+  const actorSheetId=actor.isNpc||actor.companion?items.find(item=>item.id===actor.id)?.metadata?.[BATTLE]?.npcId:actor.siteId;
   if(actorSheetId!==request.actorSheetId)throw Error('The actor token no longer matches its character.');
   const payload={
    roomId:OBR.room.id,requestId:request.requestId,actorSheetId,actorTokenId:actor.id,
-   targetTokenId:target.id,targetSheetId:target.siteId||null,targetName:target.name,
+   targetTokenId:target.id,targetSheetId:target.companion?items.find(item=>item.id===target.id)?.metadata[BATTLE].npcId:target.siteId||null,targetName:target.name,
    gmOnly:actor.visible===false||target.visible===false,
    targetAc:target[request.defense],targetHp:target.hp,targetHpMax:target.hpMax,targetHpTemp:target.hpTemp??0,targetTrackHp:target.trackHp===true,
    defense:request.defense,round:request.round,
@@ -239,6 +270,13 @@ async function start(){
    if(d.battle&&d.stats)throw Error('Edit party defenses from the Party HUD.');
    if(battle?.linked&&!battle.available)throw Error('This sheet is no longer shared.');
    if(battle&&d.key==='hp'&&!battle.trackHp)throw Error('HP is not tracked for this combatant.');
+   if(battle?.companion){
+    if(!allowed()||!['hp','mp'].includes(d.key))throw Error('Only the GM can edit companion resources.');
+    const state=items.find(item=>item.id===battle.id).metadata[BATTLE];
+    const response=await grant.call('companion-stats',{id:state.npcId,revision:d.revision??state.revision,key:d.key,value:d.value});
+    await updateCompanion(response.character,d.epoch);
+    return {revision:response.character.revision};
+   }
    if(siteId){const row=party.find(row=>row.id===siteId);if(!row)throw Error('This sheet is no longer shared.');if(!canEditParty(siteId))throw Error('Only the character owner or GM can edit this value.');return siteStats(siteId,d.revision??row.revision,changes);}
    if(!allowed())throw Error('Only the GM can edit unlinked combatants.');
     if(!battle)throw Error('Combatant not found.');await OBR.scene.items.updateItems([battle.id],drafts=>{for(const item of drafts){if(item.metadata[BATTLE]?.enabled)item.metadata[BATTLE][d.key]=d.value;}});return;
@@ -266,15 +304,18 @@ async function start(){
    if(item.metadata?.[BATTLE]?.enabled)return;
    if(rows().length>=100)throw Error('This scene already has 100 combatants.');
    const matches=party.filter(row=>normalizeName(row.name)===normalizeName(tokenName(item))),site=matches.length===1?matches[0]:null;
-   const npc=!site&&!d.stats?await npcStatsForToken(tokenName(item)):null;
+   const npc=!site&&!d.stats?await npcStatsForToken(tokenName(item),d.npcId):null;
+   if(d.epoch!==epoch||!ready||!allowed())throw Error('Reconnect to the current scene.');
+   if(d.npcId&&!npc)throw Error('Add AC and maximum HP to the saved sheet first.');
+   if(npc?.companion&&items.some(other=>other.metadata?.[BATTLE]?.enabled&&other.metadata[BATTLE].npcId===npc.npcId))throw Error('This companion is already in battle.');
    if(npc)npcIntCache.set(npc.npcId,npc.intelligence);
-   if(!site&&!npc&&!d.stats){bus.send({type:'setup',id:item.id,name:tokenName(item)});await OBR.popover.open({id:PREFIX+'/setup',url:new URL('/owlbear/battle-add.html?id='+encodeURIComponent(item.id)+'&name='+encodeURIComponent(tokenName(item)),location.origin).href,width:280,height:320});return;}
-   const stats=site||npc||d.stats,trackHp=!!site||stats.hp!==null&&stats.hp!==undefined&&stats.hp>0;
+   if(!site&&!npc&&!d.stats){bus.send({type:'setup',id:item.id,name:tokenName(item)});await OBR.popover.open({id:PREFIX+'/setup',url:new URL('/owlbear/battle-add.html?id='+encodeURIComponent(item.id)+'&name='+encodeURIComponent(tokenName(item)),location.origin).href,width:300,height:400});return;}
+   const stats=site||npc||d.stats,trackHp=!!site||!!npc?.companion||stats.hp!==null&&stats.hp!==undefined&&stats.hp>0;
     const rolledInitiative=npc?rollNpcInitiative(npc.initiative):null;
-   if(['mp','ac',...(trackHp?['hp']:[])].some(key=>!Number.isFinite(stats[key])||Math.abs(stats[key])>=1e7)||stats.initiative!==undefined&&(!Number.isFinite(stats.initiative)||Math.abs(stats.initiative)>9999)||!site&&(stats.mp<0||stats.hp!==null&&stats.hp!==undefined&&(!Number.isFinite(stats.hp)||stats.hp<0)))throw Error('Enter valid starting stats, or leave HP blank.');
-   const data={enabled:true,siteId:site?.id||null,...(npc?{npcId:npc.npcId,hpRoll:npc.hpRoll}:{}),trackHp,hp:trackHp?stats.hp:0,hpMax:trackHp?stats.hp:0,mp:stats.mp,mpMax:stats.mp,ac:stats.ac,touch:stats.touch??stats.ac,flat:stats.flat??stats.ac,cmd:stats.cmd??10,initiative:rolledInitiative?.total??(stats.initiative||0),...(rolledInitiative?{initiativeRoll:rolledInitiative}:{}),order:Date.now()};
+   if(['mp','ac',...(trackHp?['hp']:[])].some(key=>!Number.isFinite(stats[key])||Math.abs(stats[key])>=1e7)||stats.initiative!==undefined&&(!Number.isFinite(stats.initiative)||Math.abs(stats.initiative)>9999)||!site&&(stats.mp<0||!npc?.companion&&stats.hp!==null&&stats.hp!==undefined&&(!Number.isFinite(stats.hp)||stats.hp<0)))throw Error('Enter valid starting stats, or leave HP blank.');
+   const data={enabled:true,siteId:site?.id||null,...(npc?{npcId:npc.npcId,hpRoll:npc.hpRoll}:{}),trackHp,hp:trackHp?stats.hp:0,hpMax:trackHp?stats.hp:0,mp:stats.mp,mpMax:stats.mp,...(npc?.companion?{companion:true,revision:npc.revision,hpMax:npc.hpMax,hpTemp:npc.hpTemp,mpMax:npc.mpMax}:{}),ac:stats.ac,touch:stats.touch??stats.ac,flat:stats.flat??stats.ac,cmd:stats.cmd??10,initiative:rolledInitiative?.total??(stats.initiative||0),...(rolledInitiative?{initiativeRoll:rolledInitiative}:{}),order:Date.now()};
    await OBR.scene.items.updateItems([item.id],drafts=>{for(const draft of drafts)draft.metadata[BATTLE]=data;});await OBR.popover.close(PREFIX+'/setup');
-   if(npc){const text='NPC '+tokenName(item)+' added · Initiative '+rolledInitiative.total+' (d20 '+rolledInitiative.d20+' + '+rolledInitiative.bonus+') · HP '+npc.hp+(npc.hpRoll?' (rolled '+npc.hpRoll.expression+')':' (printed)');void OBR.notification.show(text.slice(0,220),'INFO').catch(()=>{});}
+   if(npc){const text=(npc.companion?'Companion ':'NPC ')+tokenName(item)+' added · Initiative '+rolledInitiative.total+' (d20 '+rolledInitiative.d20+' + '+rolledInitiative.bonus+') · HP '+npc.hp+(npc.companion?' / '+npc.hpMax:npc.hpRoll?' (rolled '+npc.hpRoll.expression+')':' (printed)');void OBR.notification.show(text.slice(0,220),'INFO').catch(()=>{});}
    return;
   }
   if(d.type==='remove'){
@@ -295,6 +336,13 @@ async function start(){
   if(d?.type==='highlight'){const row=battleForViewer(rows(),gm).find(row=>row.id===d.id);focus.hover(ready&&row?row.id:null);return;}
   // Center only this viewer's camera. Players cannot locate GM-hidden combatants.
   if(d?.type==='locate'){const row=ready?battleForViewer(rows(),gm).find(row=>row.id===d.id):null;if(row)void focus.locate(row.id).catch(error=>console.warn('Initiative locate:',error.message));return;}
+  if(d?.type==='battle-choices'&&allowed()&&grant){
+   const current=grant;
+   void (npcDirectory||grant.call('npc-list')).then(choices=>{
+    if(allowed()&&current===grant)bus.send({type:'battle-choices-result',choices});
+   }).catch(error);
+   return;
+  }
   if(d?.type==='grant-set'){queue=queue.then(()=>setGrant(d.token)).catch(e=>{admin=false;publish();error(e);});return;}
   if(!['layout','party-ac-popup','recommend-setting','combat-validation','combat-decision','end-battle','stats','initiative','turn','add','remove','npc-hp-visibility'].includes(d?.type))return;
   d.epoch=epoch;queue=queue.then(async()=>{try{const result=await command(d);bus.send({type:'result',requestId:d.requestId,revision:result?.revision});}catch(e){bus.send({type:'result',requestId:d.requestId,error:e.message});if(!d.requestId)error(e);}});
@@ -319,7 +367,7 @@ async function start(){
   if(!settings.autoHp||(!settings[wanted]&&!request.forceReview))return;
   const actual=rows(),actor=actual.find(row=>row.id===request.actorTokenId),target=actual.find(row=>row.id===request.targetTokenId);
   if(!actor||!target||!actor.available||!target.available)return;
-  const sheetId=actor.isNpc?items.find(item=>item.id===actor.id)?.metadata?.[BATTLE]?.npcId:actor.siteId;
+  const sheetId=actor.isNpc||actor.companion?items.find(item=>item.id===actor.id)?.metadata?.[BATTLE]?.npcId:actor.siteId;
   if(sheetId!==request.actorSheetId)return;
   if(approvals.size>=40)approvals.delete(approvals.keys().next().value);
   approvals.set(request.requestId,{...request,actorName:actor.name,targetName:target.name,at:Date.now()});
@@ -347,6 +395,6 @@ async function start(){
  await syncMenu();
  // Close widgets left by the retired standalone Party extension in this browser.
  await Promise.allSettled([INIT,'com.cosmos.party-status/hud/party','com.cosmos.party-status/hud/battle'].map(id=>OBR.popover.close(id)));
- publish();window.addEventListener('pagehide',()=>{stopped=true;stopApprovals();history.close();clearInterval(accessTimer);clearInterval(viewportTimer);window.removeEventListener('resize',resize);stop();bus.close();grant?.close();void focus.close();clearTimeout(timer);},{once:true});
+ publish();window.addEventListener('pagehide',()=>{stopped=true;stopApprovals();history.close();clearInterval(companionTimer);clearInterval(accessTimer);clearInterval(viewportTimer);window.removeEventListener('resize',resize);stop();bus.close();grant?.close();void focus.close();clearTimeout(timer);},{once:true});
 }
 OBR.onReady(()=>void start().catch(e=>console.error('Cosmos:',e)));

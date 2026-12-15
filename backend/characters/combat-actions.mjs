@@ -81,9 +81,17 @@ export function createCombatActions(db,{rollSr=()=>randomInt(1,21),rollSave=()=>
   let target=null,targetData=null,targetStats=null,targetSaveStats=null;
   if(!targetNpc){
    target=db.prepare('SELECT c.id,c.name,c.kind,c.archived,d.data_json FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.id=?').get(value.targetSheetId);
-   check(target&&!target.archived&&target.kind==='player','Target character is unavailable.');
-   targetData=JSON.parse(target.data_json);check(targetData.owlbearStatusVisible===true,'Target must be shared with the battle tracker.');
-   targetStats=sheetStats(targetData);targetSaveStats=targetStats;
+   check(target&&!target.archived,'Target character is unavailable.');
+   targetData=JSON.parse(target.data_json);
+   if(target.kind==='npc'){
+    check(isAdmin&&targetData.npcCategory==='companions','Only a GM can resolve companion HP.');
+    check(Number.isFinite(targetData.hp_max)&&targetData.hp_max>0,'Companion HP is unavailable.');
+    targetSaveStats=targetData.npcStats||{};
+    targetStats={...targetSaveStats,hp:targetData.hp_curr??targetData.hp_max,hpMax:targetData.hp_max,hpTemp:targetData.hp_temp??0};
+   }else{
+    check(target.kind==='player'&&targetData.owlbearStatusVisible===true,'Target must be shared with the battle tracker.');
+    targetStats=sheetStats(targetData);targetSaveStats=targetStats;
+   }
   }
   let ac=targetNpc?value.targetAc:null,defense=value.defense;
   check(['ac','touch','flat','cmd'].includes(defense),'Invalid target defense.');
@@ -97,7 +105,7 @@ export function createCombatActions(db,{rollSr=()=>randomInt(1,21),rollSave=()=>
    targetSaveStats=npcData.npcStats||null;
    const npcDefense=npcData.npcStats?.[defense];
    if(Number.isFinite(npcDefense))ac=npcDefense;
-  }else if(!targetNpc)profile=defenseProfile(targetData);
+  }else if(!targetNpc)profile=defenseProfile(targetData,{npc:target.kind==='npc'});
   check(Number.isFinite(ac)&&ac>=0&&ac<=100000,'Target armor class is unavailable.');
   const initial=computeCombatEffect(roll,{defense,ac});
   const srRelevant=initial.hit&&['spell','sp'].includes(roll.resolution?.abilityKind)&&
@@ -115,12 +123,12 @@ export function createCombatActions(db,{rollSr=()=>randomInt(1,21),rollSave=()=>
   if(npcTrackHp)check([beforeNpc,maxNpc,tempNpc].every(Number.isFinite)&&Math.abs(beforeNpc)<=1000000&&maxNpc<=1000000&&tempNpc>=0&&tempNpc<=1000000,'NPC health is unavailable.');
   const sourceName=safeName(source.name),targetName=safeName(target?.name||value.targetName);
   const base={id:value.requestId,roomId:id,battle:r.battle,round:value.round,actorId:receipt.character_id,actorTokenId:value.actorTokenId,actor:sourceName,
-   targetTokenId:value.targetTokenId,targetId:target?.id||null,target:targetName,targetNpc,
+   targetTokenId:value.targetTokenId,targetId:target?.kind==='npc'?null:target?.id||null,target:targetName,targetNpc:targetNpc||target?.kind==='npc',
    kind:result.kind,source:roll.kind,action:safeName(receipt.label),gmOnly:value.gmOnly===true,
    roll:Math.max(0,Number(roll.damage?.total)||0),
    amount:result.amount,critical:result.critical,hit:result.hit,reason:result.reason,
    mitigation:result.mitigation||[],
-   defense,ac:targetNpc?null:ac,hpUntracked:targetNpc&&!npcTrackHp,time:Date.now()};
+   defense,ac:targetNpc||target?.kind==='npc'?null:ac,hpUntracked:targetNpc&&!npcTrackHp,time:Date.now()};
   db.exec('BEGIN IMMEDIATE');
   try{
    const existing=effectRow(value.requestId);

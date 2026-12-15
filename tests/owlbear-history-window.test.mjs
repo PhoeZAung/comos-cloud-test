@@ -75,7 +75,7 @@ test('GM Party overlay stays visible, supports directional docking and safe resi
  assert.match(background,/anchorPosition:\{left:anchor\.left,top:anchor\.top\}/);
  const html=await readFile(new URL('../scripts/build-owlbear.mjs',import.meta.url),'utf8');
  assert.match(html,/data-layout="partyColumns"/);
- assert.match(html,/data-party-dock="top"/);
+ assert.match(html,/data-layout="partyDock"/);
  assert.match(html,/data-layout="partySize"/);
  assert.doesNotMatch(html,/data-party-drag/);
  assert.match(html,/<details class="cosmos-admin-settings" data-admin-settings hidden>/);

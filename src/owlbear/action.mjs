@@ -121,7 +121,7 @@ function renderSheetChoices(){
   button.className='character-card';
   const label=document.createElement('strong');label.textContent=character.name;
   button.append(label);
-  if(character.npc){const kind=document.createElement('small');kind.textContent='NPC';button.append(kind);}
+  if(character.npc){const kind=document.createElement('small');kind.textContent=character.category==='companions'?'Companion':character.category==='bestiary'?'Bestiary':'NPC';button.append(kind);}
   choices.append(button);
  }
 }
@@ -207,13 +207,13 @@ async function sheetRequest(method,value){
    requestId:value.requestId,actorSheetId:pending.actorSheetId,source:pending.source,kind:pending.kind,
    gmOnly:latestAdmin&&(actor?.visible===false||target.visible===false),
    actorTokenId:pending.actorId,targetTokenId:pending.targetId,
-   targetSheetId:target.siteId||null,targetName:target.name,
+   targetSheetId:target.companion?target.npcId:target.siteId||null,targetName:target.name,
    targetAc:pending.ac,defense:pending.defense,round:pending.round
   };
   const approval=latestValidation[pending.source==='weapon'?'weapon':'ability']&&!latestAdmin;
   let result;
-  if(approval){
-   await approvalRequest(request);
+  if(approval||target.companion&&!latestAdmin){
+   await approvalRequest(request,target.companion===true);
    result={status:'pending',applied:false};
   }else{
    try{
@@ -378,7 +378,7 @@ OBR.onReady(async()=>{
    for(const key of ['party','initiative','npcHp'])document.querySelector('[data-layout="'+key+'"]').checked=data.layout?.[key]===true;
    document.querySelector('[data-layout="partyColumns"]').value=String(data.layout?.partyColumns??3);
    document.querySelector('[data-layout="partySize"]').value=data.layout?.partySize||'medium';
-   for(const button of document.querySelectorAll('[data-party-dock]'))button.setAttribute('aria-pressed',String(button.dataset.partyDock===(data.layout?.partyDock||'top')));
+   document.querySelector('[data-layout="partyDock"]').value=data.layout?.partyDock||'top';
    document.querySelector('[data-tracker-status]').textContent=data.feed==='Live'?'Connected':data.feed;
   }
   if(data?.type==='room-rolls')panel.shared(data.rolls);
@@ -394,10 +394,6 @@ OBR.onReady(async()=>{
  void autoConnect();
  combatHistoryTimer=setInterval(()=>void refreshCombatHistory(),7000);
  trackerBus.send({type:'hello'});
- document.querySelector('[data-admin-controls]').addEventListener('click',event=>{
-  const dock=event.target.closest('[data-party-dock]');
-  if(dock)trackerBus.send({type:'layout',key:'partyDock',value:dock.dataset.partyDock,requestId:crypto.randomUUID()});
- });
  document.querySelector('[data-admin-controls]').onchange=event=>{
   const node=event.target,key=node.dataset.layout;
   if(node.matches('[data-combat-validation]'))trackerBus.send({type:'combat-validation',key:node.dataset.combatValidation,enabled:node.checked,requestId:crypto.randomUUID()});

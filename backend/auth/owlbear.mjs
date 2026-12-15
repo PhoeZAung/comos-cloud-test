@@ -47,7 +47,14 @@ export function createOwlbearRoutes({db,sessions,adminUids,origin,handlers}){
     if(grant.scope!=='sheet')throw Error('Connect your Cosmos character sheets.');
     send(200,{status:200,data:{rolls:rollHistory(db,session.user.id,{admin:session.admin})}});return true;
    }
-   if(body.method==='party-stats'){
+   if(body.method==='companion-stats'){
+    if(!session.admin||grant.scope!=='sheet')throw Error('Administrator access required.');
+    const {id,revision,key,value}=body.value||{};
+    if(!/^[0-9a-f-]{36}$/i.test(id)||!['hp','mp'].includes(key)||!Number.isFinite(value)||Math.abs(value)>=1e7||key==='mp'&&value<0)throw Error('Invalid companion resource.');
+    const row=db.prepare("SELECT 1 FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.id=? AND c.kind='npc' AND c.archived=0 AND json_extract(d.data_json,'$.npcCategory')='companions'").get(id);
+    if(!row)throw Error('Companion sheet unavailable.');
+    target='/api/v1/character-records/'+id;method='POST';payload={op:'sheet',action:'fields',revision,fields:{[key+'_curr']:value}};
+   }else if(body.method==='party-stats'){
     if(grant.scope!=='sheet'&&!session.admin)throw Error('Connect your Cosmos character sheets.');
     const value=body.value||{},stats=value.stats,keys=['hp','mp','ac','touch','flat','cmd'];
     if(!/^[0-9a-f-]{36}$/i.test(value.id||'')||!Number.isSafeInteger(value.revision)||!stats||Array.isArray(stats)||Object.keys(stats).length===0||Object.keys(stats).some(k=>!keys.includes(k)||!Number.isFinite(stats[k])||Math.abs(stats[k])>=1e7)||stats.mp!==undefined&&stats.mp<0)throw Error('Invalid character stats.');
@@ -63,7 +70,7 @@ export function createOwlbearRoutes({db,sessions,adminUids,origin,handlers}){
     else if(body.method==='party-portrait'&&/^[0-9a-f-]{36}$/i.test(body.value?.id||''))target='/api/v1/admin/owlbear-portrait?characterId='+encodeURIComponent(body.value.id);
    }else if(body.method==='npc-list'){
     if(!session.admin)throw Error('Administrator access required.');
-    target=npcDirectoryPath+'?'+new URLSearchParams({cursor:body.value?.cursor||''});
+    target=npcDirectoryPath+'?'+new URLSearchParams({category:'all',cursor:body.value?.cursor||''});
    }else if(body.method==='list')target='/api/v1/my/characters'+(body.value?.cursor?'?cursor='+encodeURIComponent(body.value.cursor):'');
    else if(body.method==='api'){
     const value=body.value||{},url=new URL(value.path,origin);method=value.method;payload=value.body;

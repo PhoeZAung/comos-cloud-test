@@ -61,3 +61,13 @@ test('matched NPC initiative is rolled as d20 plus saved Init modifier, not just
  assert.throws(()=>rollNpcInitiative(3,()=>21),/Invalid NPC initiative die/);
  assert.throws(()=>rollNpcInitiative(10000,()=>10),/Invalid NPC initiative modifier/);
 });
+
+test('companion re-entry preserves saved resources and skips printed hit dice',()=>{
+ const npc=character('companion');
+ Object.assign(npc.data,{npcCategory:'companions',mp_curr:3,mp_max:12,hp_temp:2});
+ for(const hp of [41,0,-3]){
+  npc.data.hp_curr=hp;
+  const stats=npcBattleStats(npc,()=>assert.fail('companion HP rerolled'));
+  assert.deepEqual([stats.hp,stats.hpMax,stats.hpTemp,stats.mp,stats.mpMax,stats.hpRoll],[hp,94,2,3,12,null]);
+ }
+});

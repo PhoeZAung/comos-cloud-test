@@ -65,7 +65,7 @@ test('Party HUD removes dragging, offers directional controls, and AC editor pre
  assert.doesNotMatch(background,/party-move|moveParty/);
  assert.doesNotMatch(html,/data-party-drag/);
  assert.match(html,/data-layout="partySize"/);
- for(const direction of ['top','bottom','left','right'])assert.match(html,new RegExp('data-party-dock="'+direction+'"'));
+ for(const direction of ['top','bottom','left','right'])assert.match(html,new RegExp('<option value="'+direction+'"'));
  for(const size of ['large','medium','small','compact'])assert.match(html,new RegExp('<option value="'+size+'"'));
  assert.match(html,/data-simple-hit-miss/);
  assert.match(overlay,/party-defense-edit/);

@@ -11,23 +11,26 @@ export async function npcDirectory({req,url,db,ownerId,send}){
  if(req.method==='GET'){
   const cursor=url.searchParams.get('cursor')||'',query=(url.searchParams.get('q')||'').slice(0,80);
   const requestedCategory=url.searchParams.get('category')||'npc';
-  const category=requestedCategory==='hazards'?'hazards':npcCatalogTab(requestedCategory);
+  const category=['all','hazards'].includes(requestedCategory)?requestedCategory:npcCatalogTab(requestedCategory);
   if(cursor&&!uuid.test(cursor))throw Error('Invalid NPC cursor.');
   if(!category)throw Error('Invalid NPC catalog category.');
   // Older manually created NPCs stay in NPC Codex, never disappear.
   const categoryExpr="CASE WHEN json_extract(d.data_json,'$.npcCategory') IN ('bestiary','companions') THEN json_extract(d.data_json,'$.npcCategory') ELSE 'npc-codex' END";
-  const rows=category==='hazards'?[]:db.prepare(`SELECT c.id,c.name FROM characters c
+  const rows=category==='hazards'?[]:db.prepare(`SELECT c.id,c.name,${categoryExpr} AS storedCategory FROM characters c
    JOIN character_details d ON d.character_id=c.id
    WHERE c.kind='npc' AND c.archived=0 AND c.id>? AND instr(lower(c.name),lower(?))>0
-   AND ${categoryExpr}=?
-   ORDER BY c.id LIMIT 41`).all(cursor,query,category==='hazards'?'hazards':npcStorageCategory(category));
+   AND (?='all' OR ${categoryExpr}=?)
+   ORDER BY c.id LIMIT 41`).all(cursor,query,category,category==='all'?null:npcStorageCategory(category));
   const importedRows=db.prepare(`SELECT json_extract(d.data_json,'$.npcCategory') AS category,COUNT(*) AS count
    FROM characters c JOIN character_details d ON d.character_id=c.id
    WHERE c.kind='npc' AND c.archived=0
    AND json_extract(d.data_json,'$.npcImportSource')=?
    GROUP BY json_extract(d.data_json,'$.npcCategory')`).all(KINGMAKER_BOOK_ID);
   const imported=Object.fromEntries(importedRows.map(row=>[row.category,row.count]));
-  send(200,{category,characters:rows.slice(0,40).map(row=>({...row,kind:'npc',category,tag:npcCatalogTag(category),tags:[npcCatalogTag(category)]})),
+  send(200,{category,characters:rows.slice(0,40).map(({id,name,storedCategory})=>{
+    const category=npcCatalogTab(storedCategory),tag=npcCatalogTag(category);
+    return {id,name,kind:'npc',category,tag,tags:[tag]};
+   }),
    nextCursor:rows.length>40?rows[39].id:null,
    progress:kingmakerProgress(imported)});
   return;

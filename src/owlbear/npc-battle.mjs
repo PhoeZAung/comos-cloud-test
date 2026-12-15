@@ -47,14 +47,16 @@ export function npcBattleStats(character,rollDie=randomNpcDie){
  const d=character.data,n=d.npcStats||{},ac=Number(n.ac);
  const printed=Number(d.hp_max);
  if(!Number.isFinite(n.ac)||!Number.isFinite(printed)||printed<=0||printed>9999999)return null;
- const dice=npcHpDice(d.npcText?.hpDetail);
+ const companion=d.npcCategory==='companions';
+ const dice=companion?null:npcHpDice(d.npcText?.hpDetail);
  const result=dice?rollNpcHp(dice,rollDie):{hp:printed,rolls:[],expression:null};
  const mp=Number.isFinite(d.mp_curr)?d.mp_curr:0;
  if(!Number.isFinite(mp)||mp<0||mp>=1e7)return null;
  const initiative=Number.isFinite(n.initiative)?n.initiative:0;
  if(Math.abs(initiative)>9999||ac< -9999999||ac>=1e7)return null;
  return {
-  hp:Math.min(9999999,result.hp),mp,ac,
+  hp:companion&&Number.isFinite(d.hp_curr)?d.hp_curr:Math.min(9999999,result.hp),mp,ac,
+  ...(companion?{companion:true,hpMax:printed,hpTemp:d.hp_temp??0,mpMax:d.mp_max??mp,revision:character.revision}:{}),
   touch:Number.isFinite(n.touch)?n.touch:ac,
   flat:Number.isFinite(n.flat)?n.flat:ac,
   cmd:Number.isFinite(n.cmd)?n.cmd:10,

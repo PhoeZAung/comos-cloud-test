@@ -13,7 +13,7 @@ const stubs={
  scene:{items:{getItems:async()=>window.sceneItems||[],updateItems:async(ids,update)=>{const found=(window.sceneItems||[]).filter(i=>ids.includes(i.id));update(found);}}},
  broadcast:{sendMessage:async()=>{}},player:{getSelection:async()=>window.selectedTokens||[],deselect:async ids=>{window.unselectedTargets.push(...ids);window.selectedTokens=(window.selectedTokens||[]).filter(id=>!ids.includes(id));}}};`,
  './panel-size.mjs':`export async function panelSize(){}`,
- './local-channel.mjs':`export async function localChannel(OBR,receive){window.deliver=receive;return {send(value){if(value.type==='hello')receive(window.roomState);if(value.type==='roll-receipt')window.receipts.push(value);if(['turn','initiative','stats','highlight','locate','recommend-setting','npc-hp-visibility','combat-validation'].includes(value.type))window.commands.push(value);},close(){}};}`,
+ './local-channel.mjs':`export async function localChannel(OBR,receive){window.deliver=receive;return {send(value){if(value.type==='hello')receive(window.roomState);if(value.type==='roll-receipt')window.receipts.push(value);if(['turn','initiative','stats','highlight','locate','recommend-setting','npc-hp-visibility','combat-validation','layout'].includes(value.type))window.commands.push(value);},close(){}};}`,
  './connection.mjs':`export function connection(){return {close(){},async call(method){if(method==='list'){window.listCalls++;return [{id:'character-1',name:'Astra'},{id:'character-2',name:'Nyx'}];}if(method==='npc-list')return [{id:'npc-1',name:'A very long NPC name that should scroll rather than squeeze characters'}];if(method==='roll-history'){window.historyCalls++;return {rolls:window.rollRows};}
  if(method==='combat-history')return {events:window.combatRows||[]};
  if(method==='combat-apply')return {event:{kind:'damage',amount:4,hit:true,before:{hp:10,hpMax:12,hpTemp:0},after:{hp:6,hpMax:12,hpTemp:0},status:'pending'},needsNpcUpdate:true};
@@ -84,6 +84,13 @@ try{
  assert.equal(await page.locator('[data-combat-events] li').count(),10);
  checks.push('Combat History opens below Roll History in Settings and loads five older entries at a time');
  await page.evaluate(()=>window.deliver({...window.roomState,admin:true}));await page.locator('[data-panel-tab="settings"]').click();assert.equal(await page.locator('[data-admin-controls]').isVisible(),false,'Admin starts collapsed');assert.equal(await page.locator('[data-admin-settings]').isVisible(),true);await page.locator('[data-admin-settings] summary').click();assert.equal(await page.locator('[data-admin-controls]').isVisible(),true);assert.equal(await page.locator('[data-recommend-target]').isVisible(),true);assert.equal(await page.locator('[data-layout="partyColumns"]').inputValue(),'3');await page.locator('[data-recommend-target]').check();assert.equal((await page.evaluate(()=>window.commands)).at(-1).type,'recommend-setting');checks.push('verified admin can configure target recommendations within Settings');
+ const dock=page.locator('[data-layout="partyDock"]');
+ await dock.selectOption('right');
+ const layout=await page.evaluate(()=>window.commands.at(-1));
+ assert.deepEqual([layout.type,layout.key,layout.value],['layout','partyDock','right']);
+ const sizeBox=await page.locator('[data-layout="partySize"]').boundingBox(),dockBox=await dock.boundingBox();
+ assert.equal(sizeBox.y,dockBox.y);
+ checks.push('party position dropdown sits beside size and sends the selected edge');
  const autoHp=page.locator('[data-combat-validation="autoHp"]');
  assert.equal(await autoHp.isChecked(),true);
  await autoHp.uncheck();

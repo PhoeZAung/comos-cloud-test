@@ -7,8 +7,9 @@ import {targetDefenseForAttack} from '../features/sheet/target-defense.mjs';
 export function resolveCombatTarget({characterId,kind,row={},battle=[],turn={},selection=[],ready=false,admin=false,manual=false}={}){
  if(kind!=='weapon'&&effectType(row)==='none')return null;
  if(!ready||!Array.isArray(battle)||!battle.length)return null; // Out of combat.
- const actor=battle.find(item=>item.available!==false&&
-  (item.siteId===characterId||(admin===true&&item.isNpc&&item.npcId===characterId)));
+ const matches=battle.filter(item=>item.available!==false&&
+  (item.siteId===characterId||(admin===true&&(item.isNpc||item.companion)&&item.npcId===characterId)));
+ const actor=matches.find(item=>item.id===turn?.id)||matches[0];
  if(manual){
   // A selection is optional for manual rolls, including reactions outside the actor's turn.
   if(!actor||selection?.length!==1||!battle.some(item=>item.id===selection[0]&&item.visible!==false&&item.available!==false))return null;
@@ -25,7 +26,7 @@ export function resolveCombatTarget({characterId,kind,row={},battle=[],turn={},s
  if(manual&&Boolean(actor.isNpc)===Boolean(target.isNpc))return null;
  if(kindEffect==='damage'&&target.id===actor.id)throw Error('Choose a different target to attack.');
  if(kindEffect==='heal'||kindEffect==='temp_hp'){
-  if(!target.siteId||target.isNpc)throw Error('Choose a linked party character to receive healing or temporary HP.');
+  if((!target.siteId&&!target.companion)||target.isNpc)throw Error('Choose a linked party character to receive healing or temporary HP.');
  }else if(kindEffect==='damage'){
   // PC attack → enemy; NPC attack → PC. GM can still resolve ally damage manually.
   if(Boolean(actor.isNpc)===Boolean(target.isNpc))throw Error('Choose an opposing combatant token to attack.');
