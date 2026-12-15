@@ -70,7 +70,10 @@ test('companion sheets track independent current, max and temporary HP while NPC
  }
  const unset=renderSheetFrame(make('companions',{hp_curr:null,hp_max:null}),'overview',{admin:true});
  assert.match(unset,/Set current and maximum HP using Edit/);
- assert.doesNotMatch(unset,/Current companion HP|>0 \/ 0</);
+ assert.doesNotMatch(unset,/Current companion HP/);
+ assert.match(unset,/Companion MP/);assert.match(unset,/>0 \/ 0</);
+ const mana=renderSheetFrame(make('companions',{hp_curr:11,hp_max:15,mp_curr:3,mp_max:8}),'overview',{admin:true});
+ assert.match(mana,/data-edit-stats="npcMana"/);assert.match(mana,/>3 \/ 8</);assert.match(mana,/Current companion MP/);
 });
 
 test('directory returns category tags without updating legacy NPC database rows',async()=>{
