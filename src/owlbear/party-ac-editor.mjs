@@ -9,7 +9,7 @@ document.querySelector('[data-ac-close]').onclick=close;
 form.querySelectorAll('input').forEach(input=>input.addEventListener('input',()=>{edited=true;}));
 function render(){
  const current=state.party.find(row=>row.id===id),editable=state.admin===true||state.editableIds?.includes(id);
- if(!current||!editable){form.hidden=true;status.textContent='This sheet is not shared or you cannot edit it.';return;}
+ if(!current||current.companion||!editable){form.hidden=true;status.textContent='This sheet is not shared or you cannot edit it.';return;}
  character=current;form.hidden=false;title.textContent=current.name;
  if(!edited&&!pending)for(const key of keys)form.elements[key].value=String(current[key]);
  if(!pending)status.textContent='Adjust totals; base sheet bonuses are preserved.';

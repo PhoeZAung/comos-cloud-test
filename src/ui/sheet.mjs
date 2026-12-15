@@ -828,6 +828,7 @@ function mountCharacterSheet(tabs,switchTo,{snapshot=null,initialRequest=null,on
       visibleKeys,character.data[kind]||{},{action:kind,collection:kind});return;
     }
     if(group==='npcHealth'){openDialog('NPC HP',['hp_curr','hp_max','hp_temp'],character.data,{action:'fields',collection:'npcHealth'});return;}
+    if(group==='npcMana'){openDialog('Companion MP',['mp_curr','mp_max'],character.data,{action:'fields',collection:'npcHealth'});return;}
    }
    const values={...character.data},s=sheetStats(values);if(group==='resources'){values.mp_curr=s.mp;values.mp_class=values.mp_class??s.mpMax;values.mp_bonus=values.mp_bonus??0;}if(group==='currency')values.currency_gil=values.currency_gil??values.gil??0;
    if(group==='attack')for(const key of ['ar_ranged_ability','ar_ranged_touch_ability'])values[key]||='dex';
@@ -846,7 +847,7 @@ function mountCharacterSheet(tabs,switchTo,{snapshot=null,initialRequest=null,on
   if(button.matches('[data-remove-entry]')){const [key,i]=button.dataset.removeEntry.split(':');if(confirm('Delete this entry?'))void save({action:'entry',collection:key,index:Number(i),mode:'remove'});return;}
   if(button.matches('[data-add-temp-hp]')){void save({action:'fields',fields:{hp_temp:1}});return;}
   if(button.matches('[data-temp-hp-delta]')){void save({action:'fields',fields:{hp_temp:Math.max(0,sheetStats(character.data).hpTemp+Number(button.dataset.tempHpDelta))}});return;}
-  if(button.matches('[data-resource]')){const key=button.dataset.resource,s=sheetStats(character.data),value=(key==='hp_curr'?s.hp:s.mp)+Number(button.dataset.delta);void save({action:'fields',fields:{[key]:value}});return;}
+  if(button.matches('[data-resource]')){const key=button.dataset.resource,s=sheetStats(character.data),raw=(key==='hp_curr'?s.hp:character.kind==='npc'?(character.data.mp_curr??0):s.mp)+Number(button.dataset.delta),value=key==='mp_curr'&&character.kind==='npc'?Math.max(0,raw):raw;void save({action:'fields',fields:{[key]:value}});return;}
   if(button.matches('[data-use]')){const index=Number(button.dataset.use),row=character.data.activeAbilities[index];void save({action:'useAbility',index});return;}
   if(button.matches('[data-damage-roll]')){roll(button.dataset.damageLabel+' damage',button.dataset.damageRoll);return;}
   if(button.matches('[data-skill-index]')){

@@ -59,10 +59,12 @@ export function createOwlbearRoutes({db,sessions,adminUids,origin,handlers}){
     const value=body.value||{},stats=value.stats,keys=['hp','mp','ac','touch','flat','cmd'];
     if(!/^[0-9a-f-]{36}$/i.test(value.id||'')||!Number.isSafeInteger(value.revision)||!stats||Array.isArray(stats)||Object.keys(stats).length===0||Object.keys(stats).some(k=>!keys.includes(k)||!Number.isFinite(stats[k])||Math.abs(stats[k])>=1e7)||stats.mp!==undefined&&stats.mp<0)throw Error('Invalid character stats.');
     const row=db.prepare('SELECT c.archived,c.kind,c.owner_id,d.data_json FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.id=?').get(value.id),data=row?JSON.parse(row.data_json):null;
-    if(!data||row.archived||row.kind==='npc'||data.owlbearStatusVisible!==true)throw Error('This character is not shared with the tracker.');
+    const companion=row?.kind==='npc'&&data?.npcCategory==='companions';
+    if(!data||row.archived||row.kind==='npc'&&!companion||data.owlbearStatusVisible!==true)throw Error('This character is not shared with the tracker.');
+    if(companion&&(!session.admin||Object.keys(stats).some(key=>!['hp','mp'].includes(key))))throw Error('Only the GM can edit shared companion HP and MP.');
     if(!session.admin&&row.owner_id!==session.user.id)throw Error('You can only edit your own shared characters.');
     const fields={};if(stats.hp!==undefined)fields.hp_curr=stats.hp;if(stats.mp!==undefined)fields.mp_curr=stats.mp;
-    Object.assign(fields,partyDefenseAdjustments(data,stats));
+    if(!companion)Object.assign(fields,partyDefenseAdjustments(data,stats));
     target='/api/v1/character-records/'+value.id;method='POST';payload={op:'sheet',action:'fields',fields,revision:value.revision};
    }else if(grant.scope==='party-status'){
     if(!session.admin)throw Error('Administrator access required.');

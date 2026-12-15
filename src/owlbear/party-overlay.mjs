@@ -17,8 +17,8 @@ function render(){
   if(!card){
    const node=document.createElement('article');
    node.className='party-person';
-   node.innerHTML='<div class="party-portrait">'+person+'</div><div class="party-info"><strong class="party-name"></strong><div class="party-health" role="meter"><span></span></div><div class="party-values"><button class="hp" data-key="hp"></button><button class="mp" data-key="mp"></button></div><button class="party-ac" aria-expanded="false"></button><div class="party-defenses" hidden><span class="party-defense-values"></span><button type="button" class="party-defense-edit" aria-label="Edit AC defenses" title="Edit AC, Touch, Flat-footed and CMD">✎</button></div></div>';
-   card={node,photo:node.querySelector('.party-portrait'),health:node.querySelector('.party-health')};cards.set(row.id,card);
+   node.innerHTML='<div class="party-portrait">'+person+'</div><div class="party-info"><strong class="party-name"></strong><div class="party-health" role="meter"><span></span></div><div class="party-mana" role="meter" hidden><span></span></div><div class="party-values"><button class="hp" data-key="hp"></button><button class="mp" data-key="mp"></button></div><button class="party-ac" aria-expanded="false"></button><div class="party-defenses" hidden><span class="party-defense-values"></span><button type="button" class="party-defense-edit" aria-label="Edit AC defenses" title="Edit AC, Touch, Flat-footed and CMD">✎</button></div></div>';
+   card={node,photo:node.querySelector('.party-portrait'),health:node.querySelector('.party-health'),mana:node.querySelector('.party-mana')};cards.set(row.id,card);
    const ac=node.querySelector('.party-ac'),details=node.querySelector('.party-defenses');
    ac.onclick=()=>{
     const open=details.hidden;
@@ -29,7 +29,7 @@ function render(){
    node.querySelector('.party-defense-edit').onclick=event=>{
     event.stopPropagation();
     const latest=state.party.find(value=>value.id===row.id);
-    if(!latest||(state.admin!==true&&!state.editableIds?.includes(row.id)))return;
+    if(!latest||latest.companion||(state.admin!==true&&!state.editableIds?.includes(row.id)))return;
     bus?.send({type:'party-ac-popup',id:row.id,requestId:crypto.randomUUID()});
    };
    for(const key of ['hp','mp']){
@@ -49,9 +49,12 @@ function render(){
   card.health.setAttribute('aria-valuenow',String(current));
   card.health.title='HP '+row.hp+' / '+maximum;
   card.health.firstElementChild.style.width=(maximum?100*current/maximum:0)+'%';
+  card.node.classList.toggle('party-companion',row.companion===true);
+  const manaMax=Math.max(0,row.mpMax),manaCurrent=Math.max(0,Math.min(manaMax,row.mp));
+  card.mana.hidden=row.companion!==true;card.mana.setAttribute('aria-label',row.name+' MP');card.mana.setAttribute('aria-valuemin','0');card.mana.setAttribute('aria-valuemax',String(manaMax));card.mana.setAttribute('aria-valuenow',String(manaCurrent));card.mana.title='MP '+row.mp+' / '+manaMax;card.mana.firstElementChild.style.width=(manaMax?100*manaCurrent/manaMax:0)+'%';
   for(const key of ['hp','mp']){
-   const button=card[key],editable=state.admin||state.editableIds?.includes(row.id);
-   button.textContent=key.toUpperCase()+' '+row[key]+(editable&&size!=='compact'?' ✎':'');
+   const button=card[key],editable=state.admin||!row.companion&&state.editableIds?.includes(row.id);
+   button.textContent=key.toUpperCase()+' '+row[key]+(row.companion&&key==='mp'?'/'+manaMax:editable&&size!=='compact'?' ✎':'');
    button.title=editable?'Edit '+row.name+' '+key.toUpperCase():'Read-only '+key.toUpperCase();
    button.setAttribute('aria-label',(editable?'Edit ':'View ')+row.name+' '+key.toUpperCase()+' '+row[key]);
    button.disabled=!editable;
@@ -60,7 +63,7 @@ function render(){
   }
   card.node.querySelector('.party-ac').textContent='AC '+row.ac;
   card.node.querySelector('.party-defense-values').textContent=defenses(row);
-  const edit=card.node.querySelector('.party-defense-edit'),editable=state.admin||state.editableIds?.includes(row.id);
+  const edit=card.node.querySelector('.party-defense-edit'),editable=!row.companion&&(state.admin||state.editableIds?.includes(row.id));
   edit.hidden=!editable;
   edit.setAttribute('aria-label','Edit '+row.name+' AC, Touch, Flat-footed and CMD');
  }

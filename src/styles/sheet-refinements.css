@@ -778,3 +778,5 @@
 .cs-companion-temp-hp{color:var(--muted)}
 .cs-companion-progressions ul{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:2px 0;list-style:none}
 .cs-companion-progressions li{padding:5px 9px;border:1px solid var(--line);border-radius:8px;font-size:.8rem}
+
+.cs-companion-mp-track{height:7px;background:#294b6c;border-radius:5px;overflow:hidden}.cs-companion-mp-track span{display:block;height:100%;background:#72b8ff;border-radius:5px}

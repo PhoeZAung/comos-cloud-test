@@ -19,7 +19,7 @@ async function start(){
  const popovers=new Map(),bars=new Map(),commits=new Map(),focus=initiativeFocus(OBR,buildShape);focus.setShowHidden(gm);let syncMenu=()=>Promise.resolve(),npcDirectory=null,npcDirectoryAt=0;
  const error=e=>void OBR.notification.show(e.message||String(e),'ERROR');
  const allowed=()=>gm&&admin;
-  const canEditParty=id=>Boolean(grant&&(allowed()||editableIds.has(id)));
+  const canEditParty=id=>Boolean(grant&&(allowed()||editableIds.has(id)&&!party.find(row=>row.id===id)?.companion));
  const rows=()=>battleRows(items,party);
  // Intelligence stays in GM memory, never in the shared token metadata.
  function npcIntelligence(id){
@@ -95,10 +95,15 @@ async function start(){
   const ratio=grid/(item.grid?.dpi||grid),sx=ratio*Math.abs(item.scale?.x||1),sy=ratio*Math.abs(item.scale?.y||1),angle=(item.rotation||0)*Math.PI/180;
   const dx=((item.image?.width||grid)/2-(item.grid?.offset?.x||0))*sx,dy=((item.image?.height||grid)/2-(item.grid?.offset?.y||0))*sy;
   const cx=item.position.x+dx*Math.cos(angle)-dy*Math.sin(angle),cy=item.position.y+dx*Math.sin(angle)+dy*Math.cos(angle),extent=(Math.abs((item.image?.height||grid)*sy*Math.cos(angle))+Math.abs((item.image?.width||grid)*sx*Math.sin(angle)))/2;
-  const width=Math.max(grid*.65,Math.min(grid*1.4,(item.image?.width||grid)*sx)),h=grid*.055,left=cx-width/2,top=cy-extent-grid*.17,fraction=Math.max(0,Math.min(1,row.hp/Math.max(1,row.hpMax))),base=()=>({[BAR]:{tokenId:item.id}});
+  const width=Math.max(grid*.65,Math.min(grid*1.4,(item.image?.width||grid)*sx)),h=grid*.055,left=cx-width/2,top=cy-extent-grid*(row.companion ? .34 : .17),fraction=Math.max(0,Math.min(1,row.hp/Math.max(1,row.hpMax))),base=()=>({[BAR]:{tokenId:item.id}});
   const common=builder=>builder.layer('TEXT').attachedTo(item.id).disableAttachmentBehavior(['ROTATION','SCALE','COPY']).disableHit(true).locked(true).visible(item.visible!==false).zIndex(item.zIndex+10).disableAutoZIndex(true).metadata(base());
-  const line=(length,color,z)=>common(buildLine()).zIndex(item.zIndex+z).position({x:left,y:top}).startPosition({x:0,y:0}).endPosition({x:Math.max(.01,length),y:0}).strokeColor(color).strokeWidth(h).build();
-  return [line(width,'#6b3347',10),line(width*fraction,fraction>.5?'#6adb8f':fraction>.25?'#efc467':'#f47e91',11),common(buildLabel()).zIndex(item.zIndex+12).position({x:cx,y:top-h}).width(width).height(grid*.15).plainText(String(row.hp)+' / '+row.hpMax).fontSize(grid*.105).fontWeight(700).padding(0).pointerWidth(0).pointerHeight(0).backgroundOpacity(0).textAlign('CENTER').fillColor('#ffffff').strokeColor('#151020').strokeWidth(2).build()];
+  const line=(length,color,z,y=top)=>common(buildLine()).zIndex(item.zIndex+z).position({x:left,y}).startPosition({x:0,y:0}).endPosition({x:Math.max(.01,length),y:0}).strokeColor(color).strokeWidth(h).build();
+  const result=[line(width,'#6b3347',10),line(width*fraction,fraction>.5?'#6adb8f':fraction>.25?'#efc467':'#f47e91',11),common(buildLabel()).zIndex(item.zIndex+12).position({x:cx,y:top-h}).width(width).height(grid*.15).plainText(String(row.hp)+' / '+row.hpMax).fontSize(grid*.105).fontWeight(700).padding(0).pointerWidth(0).pointerHeight(0).backgroundOpacity(0).textAlign('CENTER').fillColor('#ffffff').strokeColor('#151020').strokeWidth(2).build()];
+  if(row.companion){
+   const manaTop=top+grid*.17,maximum=Math.max(0,row.mpMax),manaFraction=maximum?Math.max(0,Math.min(1,row.mp/maximum)):0;
+   result.push(line(width,'#294b6c',10,manaTop),line(width*manaFraction,'#72b8ff',11,manaTop),common(buildLabel()).zIndex(item.zIndex+12).position({x:cx,y:manaTop-h}).width(width).height(grid*.15).plainText('MP '+row.mp+' / '+maximum).fontSize(grid*.105).fontWeight(700).padding(0).pointerWidth(0).pointerHeight(0).backgroundOpacity(0).textAlign('CENTER').fillColor('#ffffff').strokeColor('#151020').strokeWidth(2).build());
+  }
+  return result;
  }
  async function health(){
   if(!ready)return;const generation=epoch,l=layoutFrom(room),active=new Set(),add=[],updates=[],remove=[];
@@ -107,8 +112,8 @@ async function start(){
    if((!gm&&!row.visible)||!row.available||!row.trackHp||!gm&&!row.siteId&&(!l.npcHp||row.hpHidden))continue;const item=items.find(item=>item.id===row.id);if(!item)continue;active.add(row.id);
    const desired=healthItems(item,row),signature=JSON.stringify(desired.map(({id,lastModified,lastModifiedUserId,...value})=>value)),old=bars.get(row.id);
    if(old?.signature===signature)continue;
-   if(old){desired.forEach((value,index)=>updates.push({...value,id:old.ids[index]}));bars.set(row.id,{ids:old.ids,signature});}
-   else{add.push(...desired);bars.set(row.id,{ids:desired.map(value=>value.id),signature});}
+   if(old&&old.ids.length===desired.length){desired.forEach((value,index)=>updates.push({...value,id:old.ids[index]}));bars.set(row.id,{ids:old.ids,signature});}
+   else{if(old)remove.push(...old.ids);add.push(...desired);bars.set(row.id,{ids:desired.map(value=>value.id),signature});}
   }
   for(const [id,old] of bars)if(!active.has(id)){remove.push(...old.ids);bars.delete(id);}
   if(generation!==epoch||!ready)return;
@@ -254,7 +259,7 @@ async function start(){
   }
   if(d.type==='party-ac-popup'){
    const row=party.find(item=>item.id===d.id);
-   if(!row||!canEditParty(d.id))throw Error('Only the character owner or GM can edit these defenses.');
+   if(!row||row.companion||!canEditParty(d.id))throw Error('Only the character owner or GM can edit player defenses.');
    const bounds=geometry().party||{x:170,y:90},width=274,height=270;
    const x=Math.max(0,Math.min(view[0]-width,Math.max(165,bounds.x+32)));
    const y=Math.max(0,Math.min(view[1]-height,Math.max(75,bounds.y+28)));
@@ -303,7 +308,7 @@ async function start(){
    const item=items.find(item=>item.id===d.id);if(!item||item.type!=='IMAGE'||item.layer!=='CHARACTER')throw Error('Select a character token.');
    if(item.metadata?.[BATTLE]?.enabled)return;
    if(rows().length>=100)throw Error('This scene already has 100 combatants.');
-   const matches=party.filter(row=>normalizeName(row.name)===normalizeName(tokenName(item))),site=matches.length===1?matches[0]:null;
+   const matches=party.filter(row=>!row.companion&&normalizeName(row.name)===normalizeName(tokenName(item))),site=!d.npcId&&matches.length===1?matches[0]:null;
    const npc=!site&&!d.stats?await npcStatsForToken(tokenName(item),d.npcId):null;
    if(d.epoch!==epoch||!ready||!allowed())throw Error('Reconnect to the current scene.');
    if(d.npcId&&!npc)throw Error('Add AC and maximum HP to the saved sheet first.');
