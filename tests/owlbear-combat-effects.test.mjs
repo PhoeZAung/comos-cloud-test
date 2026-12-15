@@ -36,8 +36,8 @@ test('configured spell failure prevents applying healing or damage',()=>{
  assert.equal(computeCombatEffect(r,{ac:10}).reason,'Spell failed');
 });
 test('weapon and ability approval flags are independently disabled by default',()=>{
- assert.deepEqual(validationFrom({}),{weapon:false,ability:false});
- assert.deepEqual(validationFrom({[VALIDATION]:{weapon:true,ability:false}}),{weapon:true,ability:false});
+ assert.deepEqual(validationFrom({}),{weapon:false,ability:false,autoHp:true});
+ assert.deepEqual(validationFrom({[VALIDATION]:{weapon:true,ability:false}}),{weapon:true,ability:false,autoHp:true});
 });
 test('NPC token updates are idempotent and preserve receipt ID',async()=>{
  const token={id:'npc-a',metadata:{[BATTLE]:{enabled:true,hp:17,hpMax:20,hpTemp:5}}};

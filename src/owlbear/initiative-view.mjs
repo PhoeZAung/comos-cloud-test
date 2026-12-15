@@ -1,3 +1,4 @@
+import {isFlatFooted} from './battle-state.mjs';
 import {resourceEditor,defenses} from './tracker-view.mjs';
 import {initiativeLinkStatus} from './initiative-link.mjs';
 import {combatEventVerdict} from '../features/sheet/combat-verdict.mjs';
@@ -68,10 +69,12 @@ export function mountInitiative(view,send,{historyRoot=view}={}){
     button.classList.toggle('saving',edits.pending(row.id,key));
    }
    const ac=card.node.querySelector('.battle-ac'),defenseView=card.node.querySelector('.battle-defenses');
-   ac.textContent=row.ac===null?'—':row.ac;
+   const flat=row.ac!==null&&isFlatFooted(visible,state.turn,row);
+   ac.textContent=row.ac===null?'—':flat?'FF '+row.flat:row.ac;
+   ac.title=flat?'Flat-footed until first turn · Normal AC '+row.ac:'Armor class';
    ac.disabled=row.ac===null;
    if(ac.disabled){defenseView.hidden=true;ac.setAttribute('aria-expanded','false');}
-   defenseView.textContent=row.ac===null?'':defenses(row);
+   defenseView.textContent=row.ac===null?'':(flat?'AC '+row.ac+' · ':'')+defenses(row);
   }
   for(const [id,card] of cards)if(!active.has(id)){card.node.remove();cards.delete(id);}
   view.querySelector('[data-round]').textContent='Round '+Math.max(1,Number(state.turn?.round)||1);

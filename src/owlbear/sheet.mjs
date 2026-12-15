@@ -32,9 +32,9 @@ window.fetch=async(input,options={})=>{
   const roll=result.data.roll;
   roll.combat={target:combat.targetName,ac:combat.ac,defense:combat.defense,
    outcome:roll.spellFailure?.failed?'Spell failed':attackOutcome(roll,combat),
-   applied:false,simpleHitMiss:combat.simpleHitMiss===true};
+   applied:false,manual:combat.manual===true,simpleHitMiss:combat.simpleHitMiss===true};
   // Remove only the target used by this successful roll. Do not clear a new selection.
-  try{
+  if(!combat.manual)try{
    const resolution=await connection.call('combat-complete',{requestId:body.requestId,targetId:combat.targetId});
    roll.combat.applied=resolution.applied===true;
    roll.combat.pending=resolution.status==='pending';

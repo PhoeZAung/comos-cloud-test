@@ -4,7 +4,7 @@ export const COMBAT_CHANNEL='com.cosmos.character-sheets/combat-approval-v1';
 export const VALIDATION='com.cosmos.character-sheets/combat-validation';
 export function validationFrom(room={}){
  const data=room?.[VALIDATION]||{};
- return {weapon:data.weapon===true,ability:data.ability===true};
+ return {weapon:data.weapon===true,ability:data.ability===true,autoHp:data.autoHp!==false};
 }
 export function computeCombatEffect(roll,{defense='ac',ac=null}={}){
  if(!roll||!['weapon','ability','spell'].includes(roll.kind))throw Error('This receipt is not a weapon, spell, or ability roll.');

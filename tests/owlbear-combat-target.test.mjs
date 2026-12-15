@@ -51,3 +51,20 @@ test('hit and miss evaluate the appropriate AC, natural 1 and natural 20',()=>{
  assert.equal(attackOutcome({kind:'spell',attack:null,damage:{total:8}},target),null);
  assert.equal(attackOutcome({kind:'ability',attack:{rolls:[13],total:16}},target),'Hit');
 });
+
+test('round one uses flat AC until the first turn starts, including after a reorder',async()=>{
+ const {advanceVisibleTurn,turnForViewer}=await import('../src/owlbear/battle-state.mjs');
+ const foe={...enemy,flat:11},battle=[fighter,foe,white];
+ const start={battle,turn:{round:1}};
+ assert.equal(choose(start).ac,11);
+ assert.equal(choose({...start,row:{attack_type:'touch'}}).ac,12);
+ assert.equal(choose({...start,row:{attack_type:'cmb'}}).ac,17);
+ const next=advanceVisibleTurn(battle,start.turn);
+ assert.deepEqual(next.started,[fighter.id,foe.id]);
+ assert.equal(choose({battle,turn:next,manual:true}).ac,16);
+ assert.equal(choose({battle,turn:{...next,id:fighter.id}}).ac,16);
+ assert.equal(choose({battle,turn:advanceVisibleTurn(battle,next,-1)}).ac,11);
+ assert.equal(choose({battle}).ac,16);
+ assert.deepEqual(turnForViewer({...next,id:fighter.id},[fighter]).started,[fighter.id]);
+ assert.equal(choose({...start,manual:true,selection:[]}),null);
+});

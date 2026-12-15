@@ -13,7 +13,7 @@ const stubs={
  scene:{items:{getItems:async()=>window.sceneItems||[],updateItems:async(ids,update)=>{const found=(window.sceneItems||[]).filter(i=>ids.includes(i.id));update(found);}}},
  broadcast:{sendMessage:async()=>{}},player:{getSelection:async()=>window.selectedTokens||[],deselect:async ids=>{window.unselectedTargets.push(...ids);window.selectedTokens=(window.selectedTokens||[]).filter(id=>!ids.includes(id));}}};`,
  './panel-size.mjs':`export async function panelSize(){}`,
- './local-channel.mjs':`export async function localChannel(OBR,receive){window.deliver=receive;return {send(value){if(value.type==='hello')receive(window.roomState);if(value.type==='roll-receipt')window.receipts.push(value);if(['turn','initiative','stats','highlight','locate','recommend-setting','npc-hp-visibility'].includes(value.type))window.commands.push(value);},close(){}};}`,
+ './local-channel.mjs':`export async function localChannel(OBR,receive){window.deliver=receive;return {send(value){if(value.type==='hello')receive(window.roomState);if(value.type==='roll-receipt')window.receipts.push(value);if(['turn','initiative','stats','highlight','locate','recommend-setting','npc-hp-visibility','combat-validation'].includes(value.type))window.commands.push(value);},close(){}};}`,
  './connection.mjs':`export function connection(){return {close(){},async call(method){if(method==='list'){window.listCalls++;return [{id:'character-1',name:'Astra'},{id:'character-2',name:'Nyx'}];}if(method==='npc-list')return [{id:'npc-1',name:'A very long NPC name that should scroll rather than squeeze characters'}];if(method==='roll-history'){window.historyCalls++;return {rolls:window.rollRows};}
  if(method==='combat-history')return {events:window.combatRows||[]};
  if(method==='combat-apply')return {event:{kind:'damage',amount:4,hit:true,before:{hp:10,hpMax:12,hpTemp:0},after:{hp:6,hpMax:12,hpTemp:0},status:'pending'},needsNpcUpdate:true};
@@ -84,6 +84,14 @@ try{
  assert.equal(await page.locator('[data-combat-events] li').count(),10);
  checks.push('Combat History opens below Roll History in Settings and loads five older entries at a time');
  await page.evaluate(()=>window.deliver({...window.roomState,admin:true}));await page.locator('[data-panel-tab="settings"]').click();assert.equal(await page.locator('[data-admin-controls]').isVisible(),false,'Admin starts collapsed');assert.equal(await page.locator('[data-admin-settings]').isVisible(),true);await page.locator('[data-admin-settings] summary').click();assert.equal(await page.locator('[data-admin-controls]').isVisible(),true);assert.equal(await page.locator('[data-recommend-target]').isVisible(),true);assert.equal(await page.locator('[data-layout="partyColumns"]').inputValue(),'3');await page.locator('[data-recommend-target]').check();assert.equal((await page.evaluate(()=>window.commands)).at(-1).type,'recommend-setting');checks.push('verified admin can configure target recommendations within Settings');
+ const autoHp=page.locator('[data-combat-validation="autoHp"]');
+ assert.equal(await autoHp.isChecked(),true);
+ await autoHp.uncheck();
+ const toggle=await page.evaluate(()=>window.commands.at(-1));
+ assert.deepEqual([toggle.type,toggle.key,toggle.enabled],['combat-validation','autoHp',false]);
+ await page.evaluate(()=>window.deliver({...window.roomState,admin:true,validation:{autoHp:false}}));
+ assert.equal(await page.locator('[data-combat-validation="weapon"]').isDisabled(),true);
+ checks.push('admin can turn off automatic HP application and suspend approvals');
  assert.equal(await page.evaluate(()=>window.listCalls),1);checks.push('admin state does not duplicate the character roster request');
  await page.locator('[data-panel-tab="character"]').click();
  await page.waitForSelector('[data-npc-group] [data-character]');
@@ -213,6 +221,19 @@ try{
   requestId:crypto.randomUUID(),characterId:'character-1',kind:'weapon',row:{attack_type:'melee'}
  })),/initiative turn/);
  assert.deepEqual(await page.evaluate(()=>window.selectedTokens),['goblin-token']);
+ const manual=await page.evaluate(async()=>{
+  window.deliver({...window.roomState,ready:true,validation:{autoHp:false},battle:[
+   {id:'actor-token',siteId:'character-1',isNpc:false,available:true,visible:true,ac:17},
+   {id:'goblin-token',isNpc:true,available:true,visible:true,ac:16,flat:12,name:'Goblin'}
+  ],turn:{id:'actor-token',round:1}});
+  const sheet=document.querySelector('iframe').contentWindow,requestId=crypto.randomUUID();
+  const target=await sheet.call('combat-context',{requestId,characterId:'character-1',kind:'weapon',row:{attack_type:'melee'}});
+  const result=await sheet.call('combat-complete',{requestId,targetId:'goblin-token'});
+  return [target.manual,target.defense,target.ac,result.cleared,window.sceneItems[0].metadata['com.cosmos.character-sheets/battle'].hp];
+ });
+ assert.deepEqual(manual,[true,'flat',12,false,6]);
+ assert.equal(await page.locator('.battle-ac').last().textContent(),'FF 12');
+ checks.push('manual attacks show first-round flat AC and never queue a token update');
  await page.evaluate(()=>window.deliver(window.roomState));
  checks.push('selected target resolves against touch AC, clears only after completed use, and blocks attacks off-turn');
  const requestId=await page.evaluate(()=>crypto.randomUUID());await page.evaluate(async requestId=>{const sheet=document.querySelector('iframe').contentWindow;await sheet.call('roll-context',{requestId});await sheet.call('dice',{requestId,notation:'1d20+5'});},requestId);

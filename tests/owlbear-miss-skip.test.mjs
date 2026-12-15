@@ -42,3 +42,9 @@ test('backend never accepts an omitted damage roll for an actual hit',()=>{
  const responses=[{expression:'1d20+0',faces:[15]}],external=externalRollSource(responses);
  assert.throws(()=>weaponRoll(sheet.data.weapons[0],sheet.data,x=>external.roll(x),{missAc:10}),/External roll does not match/);
 });
+
+test('manual HP rolls full damage even when the base attack misses',async()=>{
+ const {requested,provider}=diceProvider(4);
+ await requestSheetDice(sheet,{kind:'weapon',index:0},provider,{target:{kind:'damage',ac:20,manual:true},onMiss:()=>assert.fail('damage skipped')});
+ assert.ok(requested.some(value=>value.includes('d8')));
+});

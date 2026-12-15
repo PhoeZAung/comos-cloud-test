@@ -41,7 +41,7 @@ export async function requestSheetDice(character,change,requestRoll,{target=null
  const bonus=weapon?calculation.total:calculation.attack?.bonus;
  const attackExpression=bonus===undefined?null:'1d20'+(bonus>=0?'+':'')+bonus;
  const attack=attackExpression?await roll(attackExpression):null;
- if(attack&&target?.kind==='damage'&&Number.isFinite(target.ac)){
+ if(attack&&!target?.manual&&target?.kind==='damage'&&Number.isFinite(target.ac)){
   const face=attack[0],total=face+bonus;
   if(face===1||face!==20&&total<target.ac){onMiss(target.ac);return responses;}
  }

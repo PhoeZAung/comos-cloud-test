@@ -25,7 +25,22 @@ export function battleRows(items,party){
 
 // The GM retains hidden combatants; player-facing state must never include hidden names, stats, or active IDs.
 export function battleForViewer(rows,gm=false){return gm?rows:rows.filter(row=>row.visible!==false);}
-export function turnForViewer(turn,battle,gm=false){const current=turn||{};return gm||!current.id||battle.some(row=>row.id===current.id)?current:{round:current.round,id:null};}
+export function turnForViewer(turn,battle,gm=false){
+ const current=turn||{};
+ if(gm)return current;
+ const visible=new Set(battle.map(row=>row.id));
+ if(current.id&&!visible.has(current.id))return {round:current.round,id:null};
+ return Array.isArray(current.started)?{...current,started:current.started.filter(id=>visible.has(id))}:current;
+}
+
+export function isFlatFooted(battle,turn,target){
+ if((turn?.round??1)!==1||!Number.isFinite(target.flat))return false;
+ const active=turn?.id===undefined?battle[0]?.id:turn.id;
+ if(!active||target.id===active)return false;
+ if(Array.isArray(turn?.started))return !turn.started.includes(target.id);
+ const index=battle.findIndex(row=>row.id===active);
+ return index>=0&&battle.slice(index+1).some(row=>row.id===target.id);
+}
 
 
 // Hide NPC HP at the source of player-facing state, not just in markup.
@@ -57,7 +72,15 @@ export function advanceVisibleTurn(sorted=[],turn={},direction=1){
   position=(position+step+sorted.length)%sorted.length;
   if(step===1&&position===0&&previous===sorted.length-1)round++;
   else if(step===-1&&position===sorted.length-1&&previous===0)round=Math.max(1,round-1);
-  if(sorted[position].visible!==false)return {id:sorted[position].id,round};
+  if(sorted[position].visible===false)continue;
+  const id=sorted[position].id;
+  if(round!==1)return {id,round};
+  const previousTurns=Array.isArray(turn.started)?turn.started:sorted.slice(0,index+1).filter(row=>row.visible!==false).map(row=>row.id);
+  const started=new Set(previousTurns);
+  if(step<0&&turn.round===1)started.delete(sorted[index].id);
+  if(step<0&&position>index)return {id,round,started:sorted.filter(row=>row.visible!==false).map(row=>row.id)};
+  started.add(id);
+  return {id,round,started:sorted.filter(row=>started.has(row.id)).map(row=>row.id)};
  }
  return null;
 }

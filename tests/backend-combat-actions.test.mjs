@@ -57,7 +57,7 @@ test('healing is capped and temporary HP does not stack automatically',()=>{
 
 test('weapon and ability validation are independent and GM approval is required when enabled',()=>{
  const f=fixture();
- assert.deepEqual(f.actions.getSettings(roomId),{weapon:false,ability:false});
+ assert.deepEqual(f.actions.getSettings(roomId),{weapon:false,ability:false,autoHp:true});
  assert.throws(()=>f.actions.settings(roomId,false,{weapon:true,ability:true}),/GM/);
  f.actions.settings(roomId,true,{weapon:true,ability:false});
  const weapon=f.insert({kind:'weapon',rolls:[14],total:21,damage:{total:8}});
@@ -247,4 +247,21 @@ test('server resolves PC flat-footed AC and CMD from saved sheet rather than cal
   assert.equal(result.event.ac,expectedAc);
   f.db.close();
  }
+});
+
+test('manual HP blocks all automatic changes for the room including GM and stale clients',()=>{
+ const f=fixture();
+ f.actions.settings(roomId,true,{weapon:false,ability:false,autoHp:false});
+ const actions=createCombatActions(f.db);
+ assert.equal(actions.getSettings(roomId).autoHp,false);
+ assert.equal(actions.getSettings('other').autoHp,true);
+ const before=f.stats();
+ for(const effectType of ['damage','heal','temp_hp']){
+  const id=f.insert({kind:'ability',effectType,damage:{total:6}});
+  for(const admin of [true,false])assert.throws(()=>actions.apply(roomId,'player1',admin,f.request(id)),/Automatic HP/);
+ }
+ assert.deepEqual(f.stats(),before);
+ assert.deepEqual(actions.history(roomId,true),[]);
+ actions.settings(roomId,true,{weapon:false,ability:false,autoHp:true});
+ assert.equal(actions.getSettings(roomId).autoHp,true);
 });

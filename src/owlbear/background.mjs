@@ -39,7 +39,7 @@ async function start(){
  const history=await roomHistory(OBR,(rolls,{remote,row})=>{bus?.send({type:'room-rolls',rolls});if(remote&&row)void OBR.notification.show((row.character+' · '+row.parts.map(part=>part.label+' '+part.total).join(' · ')).slice(0,220),'INFO').catch(()=>{});});
  const publish=()=>{
   void syncMenu();
-  const visible=battleForViewer(rows(),gm),battle=battleHpForViewer(visible,{gm,npcHp:layoutFrom(room).npcHp}),turn=turnForViewer(scene[TURN],battle,gm);
+  const visible=battleForViewer(rows(),gm),battle=battleHpForViewer(visible,{gm,npcHp:layoutFrom(room).npcHp}),turn=turnForViewer(scene[TURN]?.id===null&&battle.length?{round:1}:scene[TURN],battle,gm);
   const activeId=ready?(turn.id===null?null:(turn.id||battle[0]?.id)):null;
   focus.update(ready?items:[],activeId);
   const active=visible.find(row=>row.id===activeId);
@@ -177,10 +177,17 @@ async function start(){
   if(!['stats','party-ac-popup'].includes(d.type)&&!allowed())throw Error('Connect a Cosmos administrator account as GM.');
   if(d.epoch!==undefined&&d.epoch!==epoch)throw Error('The scene changed. Try again in this scene.');
   if(d.type==='combat-validation'){
-   if(!['weapon','ability'].includes(d.key)||typeof d.enabled!=='boolean')throw Error('Choose a valid validation setting.');
+   if(!['weapon','ability','autoHp'].includes(d.key)||typeof d.enabled!=='boolean')throw Error('Choose a valid validation setting.');
    const settings={...validationFrom(room),[d.key]:d.enabled};
-   await grant.call('combat-settings',{roomId:OBR.room.id,settings});
-   await OBR.room.setMetadata({[VALIDATION]:settings});room={...room,[VALIDATION]:settings};schedule();return;
+   try{await grant.call('combat-settings',{roomId:OBR.room.id,settings});}
+   catch(error){schedule();throw error;}
+   try{await OBR.room.setMetadata({[VALIDATION]:settings});}
+   catch(error){
+    await grant.call('combat-settings',{roomId:OBR.room.id,settings:validationFrom(room)});
+    throw error;
+   }finally{schedule();}
+   if(!settings.autoHp)approvals.clear();
+   room={...room,[VALIDATION]:settings};return;
   }
   if(d.type==='combat-decision'){
    const request=approvals.get(d.id);
@@ -195,7 +202,7 @@ async function start(){
   if(d.type==='end-battle'){
    const all=rows();if(!all.length)throw Error('There is no active battle to end.');
    await OBR.scene.items.updateItems(all.map(row=>row.id),drafts=>{for(const item of drafts)delete item.metadata[BATTLE];});
-   const cleared={id:null,round:1};await OBR.scene.setMetadata({[TURN]:cleared});scene={...scene,[TURN]:cleared};
+   const cleared={round:1};await OBR.scene.setMetadata({[TURN]:cleared});scene={...scene,[TURN]:cleared};
    approvals.clear();
    await grant.call('combat-end',{roomId:OBR.room.id});
    schedule();bus?.send({type:'combat-refresh'});return;
@@ -271,9 +278,15 @@ async function start(){
    return;
   }
   if(d.type==='remove'){
-   const sorted=rows(),index=sorted.findIndex(row=>row.id===d.id),current=scene[TURN];
+   const sorted=rows(),current=scene[TURN];
    await OBR.scene.items.updateItems([d.id],drafts=>{for(const item of drafts)delete item.metadata[BATTLE];});
-   if(current?.id===d.id){const remaining=sorted.filter(row=>row.id!==d.id);await OBR.scene.setMetadata({[TURN]:{id:remaining[Math.max(0,index)%Math.max(1,remaining.length)]?.id||null,round:Math.max(1,Number(current.round)||1)}});}
+   if(current?.id===d.id){
+    const next=advanceVisibleTurn(sorted,current,1);
+    const value=next&&next.id!==d.id?next:{round:1};
+    if(value.started)value.started=value.started.filter(id=>id!==d.id);
+    await OBR.scene.setMetadata({[TURN]:value});
+    scene={...scene,[TURN]:value};
+   }
   }
  }
  bus=await localChannel(OBR,d=>{
@@ -297,12 +310,13 @@ async function start(){
   if(!allowed()||d?.type!=='request'||typeof d?.request?.requestId!=='string')return;
   const request=d.request;
   if(!/^[0-9a-f-]{36}$/i.test(request.requestId)||!['weapon','ability','spell'].includes(request.source)||
-    !['damage','heal','temp_hp'].includes(request.kind)||!['ac','touch','cmd'].includes(request.defense)||
+    !['damage','heal','temp_hp'].includes(request.kind)||!['ac','touch','flat','cmd'].includes(request.defense)||
     typeof request.actorSheetId!=='string'||typeof request.actorTokenId!=='string'||typeof request.targetTokenId!=='string'||
     request.actorTokenId.length>128||request.targetTokenId.length>128||
     !Number.isInteger(request.round)||request.round<1)return;
   const wanted=request.source==='weapon'?'weapon':'ability';
-  if(!validationFrom(room)[wanted]&&!request.forceReview)return;
+  const settings=validationFrom(room);
+  if(!settings.autoHp||(!settings[wanted]&&!request.forceReview))return;
   const actual=rows(),actor=actual.find(row=>row.id===request.actorTokenId),target=actual.find(row=>row.id===request.targetTokenId);
   if(!actor||!target||!actor.available||!target.available)return;
   const sheetId=actor.isNpc?items.find(item=>item.id===actor.id)?.metadata?.[BATTLE]?.npcId:actor.siteId;

@@ -14,6 +14,7 @@ function init(db){
   room_id TEXT PRIMARY KEY, weapon_validation INTEGER NOT NULL DEFAULT 0,
   ability_validation INTEGER NOT NULL DEFAULT 0,battle INTEGER NOT NULL DEFAULT 1
  );
+ CREATE TABLE IF NOT EXISTS cosmos_manual_hp(room_id TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS cosmos_combat_events(
   id TEXT PRIMARY KEY,room_id TEXT NOT NULL,battle INTEGER NOT NULL,
   roll_id TEXT, user_id TEXT, status TEXT NOT NULL,
@@ -25,11 +26,20 @@ function init(db){
 export function createCombatActions(db,{rollSr=()=>randomInt(1,21),rollSave=()=>randomInt(1,21)}={}){
  init(db);
  const room=id=>{check(validRoom(id),'Invalid Owlbear room.');db.prepare('INSERT OR IGNORE INTO cosmos_combat_rooms(room_id) VALUES(?)').run(id);return db.prepare('SELECT * FROM cosmos_combat_rooms WHERE room_id=?').get(id);};
- const getSettings=id=>{const r=room(id);return {weapon:r.weapon_validation===1,ability:r.ability_validation===1};};
+ const manualHp=id=>Boolean(db.prepare('SELECT 1 FROM cosmos_manual_hp WHERE room_id=?').get(id));
+ const getSettings=id=>{const r=room(id);return {weapon:r.weapon_validation===1,ability:r.ability_validation===1,autoHp:!manualHp(id)};};
  function settings(id,userAdmin,values){
   check(userAdmin,'Only the GM administrator may change combat validation.');
   check(values&&typeof values.weapon==='boolean'&&typeof values.ability==='boolean','Invalid combat settings.');
-  room(id);db.prepare('UPDATE cosmos_combat_rooms SET weapon_validation=?,ability_validation=? WHERE room_id=?').run(Number(values.weapon),Number(values.ability),id);
+  check(values.autoHp===undefined||typeof values.autoHp==='boolean','Invalid HP setting.');
+  room(id);
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   db.prepare('UPDATE cosmos_combat_rooms SET weapon_validation=?,ability_validation=? WHERE room_id=?').run(Number(values.weapon),Number(values.ability),id);
+   if(values.autoHp===false)db.prepare('INSERT OR IGNORE INTO cosmos_manual_hp(room_id) VALUES(?)').run(id);
+   if(values.autoHp===true)db.prepare('DELETE FROM cosmos_manual_hp WHERE room_id=?').run(id);
+   db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
   return getSettings(id);
  }
  function history(id,admin){
@@ -45,6 +55,7 @@ export function createCombatActions(db,{rollSr=()=>randomInt(1,21),rollSave=()=>
  function apply(id,userId,isAdmin,value){
   check(value&&validId(value.requestId)&&typeof value.actorTokenId==='string'&&typeof value.targetTokenId==='string'&&
    value.actorTokenId.length<=128&&value.targetTokenId.length<=128&&value.actorTokenId!==value.targetTokenId,'Invalid combat target.');
+  check(!manualHp(id),'Automatic HP changes are off for this room.');
   const r=room(id),receipt=db.prepare('SELECT id,user_id,character_id,result_json,label FROM sheet_rolls WHERE id=?').get(value.requestId);
   check(receipt,'The combat roll is not recorded.');
   check(isAdmin||receipt.user_id===userId,'This is not your combat roll.');

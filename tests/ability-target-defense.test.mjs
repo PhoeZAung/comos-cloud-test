@@ -87,7 +87,7 @@ test('weapons preserve selected flat-footed and CMD defenses on player and NPC s
 test('Owlbear chooses flat-footed and CMD values for weapons and abilities',()=>{
  const hero={id:'hero',siteId:'hero-sheet',name:'Hero',isNpc:false,visible:true,available:true};
  const enemy={id:'enemy',npcId:'npc-sheet',name:'Enemy',isNpc:true,visible:true,available:true,ac:24,touch:12,flat:17,cmd:28};
- const context={characterId:'hero-sheet',battle:[hero,enemy],turn:{id:'hero'},selection:['enemy'],ready:true};
+ const context={characterId:'hero-sheet',battle:[hero,enemy],turn:{id:'hero',round:2},selection:['enemy'],ready:true};
  for(const kind of ['weapon','ability']){
   for(const [defense,expected] of [['flat',17],['cmd',28],['touch',12],['ac',24]]){
    const target=resolveCombatTarget({...context,kind,row:{attack_type:'ranged',effect_type:'damage',target_defense:defense,damage:'1d8'}});

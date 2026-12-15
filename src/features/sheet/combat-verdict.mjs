@@ -5,6 +5,7 @@ export function combatVerdict(roll){
  const combat=roll?.combat;
  if(!combat?.target)return null;
  const reason=reasonOf(combat.reason||combat.outcome);
+ if(combat.manual)return {label:combat.outcome?combat.outcome.toUpperCase()+' · MANUAL HP':'MANUAL HP',tone:'pending',detail:'Apply the final amount manually'};
  if(reason.includes('miss'))return {label:'MISS',tone:'miss',detail:'No HP lost on a missed attack'};
  if(reason.includes('spell failed'))return {label:'SPELL FAILED',tone:'miss',detail:'Spell did not take effect'};
  if(reason.includes('resist'))return {label:'RESISTED',tone:'resisted',detail:'Spell resistance prevented the effect'};

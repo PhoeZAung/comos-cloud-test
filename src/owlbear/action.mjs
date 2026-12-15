@@ -184,7 +184,9 @@ async function sheetRequest(method,value){
   if(typeof value?.requestId!=='string'||typeof value.characterId!=='string'||!['weapon','spell','ability'].includes(value.kind)||!value.row||typeof value.row!=='object')throw Error('Invalid combat action.');
   if(!characters.some(c=>c.id===value.characterId)&&!(latestAdmin&&npcs.some(c=>c.id===value.characterId)))throw Error('This character is not available to your Cosmos account.');
   const selection=await OBR.player.getSelection();
-  const target=resolveCombatTarget({characterId:value.characterId,kind:value.kind,row:value.row,battle:latestBattle,turn:latestTurn,selection:selection||[],ready:latestReady,admin:latestAdmin});
+  const manual=latestValidation.autoHp===false;
+  const target=resolveCombatTarget({characterId:value.characterId,kind:value.kind,row:value.row,battle:latestBattle,turn:latestTurn,selection:selection||[],ready:latestReady,admin:latestAdmin,manual});
+  if(target&&manual)return {...target,manual:true,simpleHitMiss:false};
   if(target){
    if(combatPending.size>=100)combatPending.clear();
    combatPending.set(value.requestId,{...target,actorSheetId:value.characterId,source:value.kind,round:Math.max(1,Number(latestTurn.round)||1),at:Date.now()});
@@ -194,6 +196,10 @@ async function sheetRequest(method,value){
  if(method==='combat-complete'){
   const pending=combatPending.get(value?.requestId);
   if(!pending||pending.targetId!==value.targetId||Date.now()-pending.at>120000)return {cleared:false};
+  if(latestValidation.autoHp===false){
+   combatPending.delete(value.requestId);
+   return {applied:false,reason:'Manual HP'};
+  }
   const target=latestBattle.find(row=>row.id===pending.targetId);
   if(!target)throw Error('Target left battle before the action could be resolved.');
   const actor=latestBattle.find(row=>row.id===pending.actorId);
@@ -361,7 +367,13 @@ OBR.onReady(async()=>{
    }
    panel.admin(data.admin===true);initiativeView.state(data);
    document.querySelector('[data-recommend-target]').checked=data.recommendTarget===true;
-   for(const key of ['weapon','ability'])document.querySelector('[data-combat-validation="'+key+'"]').checked=data.validation?.[key]===true;
+   const autoHp=latestValidation.autoHp!==false;
+   document.querySelector('[data-combat-validation="autoHp"]').checked=autoHp;
+   for(const key of ['weapon','ability']){
+    const control=document.querySelector('[data-combat-validation="'+key+'"]');
+    control.checked=latestValidation[key]===true;
+    control.disabled=!autoHp;
+   }
    document.querySelector('[data-admin-controls]').hidden=data.admin!==true;
    for(const key of ['party','initiative','npcHp'])document.querySelector('[data-layout="'+key+'"]').checked=data.layout?.[key]===true;
    document.querySelector('[data-layout="partyColumns"]').value=String(data.layout?.partyColumns??3);

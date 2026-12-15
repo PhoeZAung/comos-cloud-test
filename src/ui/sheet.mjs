@@ -143,9 +143,9 @@ export function formatRoll(label,r){
  const title=r.weaponName||r.spellName||r.abilityName||label;
  const reason=String(r.combat?.reason||r.combat?.outcome||'').toLowerCase();
  const noHp=reason.includes('miss')||reason.includes('resist')||reason.includes('negat')||reason.includes('spell failed');
- const combatStatus=r.combat?.pending?'Awaiting GM approval':r.combat?.applied?(noHp?'No HP change':Number(r.combat.amount??0)===0?'Resolved · 0 effective HP': 'HP changed ('+Number(r.combat.amount)+' effective)'):r.combat?.note||'HP not updated';
+ const combatStatus=r.combat?.manual?'Manual HP':r.combat?.pending?'Awaiting GM approval':r.combat?.applied?(noHp?'No HP change':Number(r.combat.amount??0)===0?'Resolved · 0 effective HP': 'HP changed ('+Number(r.combat.amount)+' effective)'):r.combat?.note||'HP not updated';
  const checks=(r.combat?.mitigation||[]).map(part=>part.type==='sr'?'SR '+part.total+'/'+part.sr+(part.passed?' passed':' resisted'):part.type==='dr'?'DR '+(part.reduced||0)+' blocked':part.type==='energy'?(part.energy+' '+(part.before-part.after)+' resisted'):part.type==='save'?(part.save==='fort'?'Fort':part.save==='ref'?'Ref':'Will')+' '+part.total+' vs DC '+part.dc+(part.passed?' saved':' failed'):part.type==='review'?'GM review: vulnerability':'').filter(Boolean);
- const outcome=r.combat?.target?'\nTarget: '+r.combat.target+(r.combat.outcome?' · '+r.combat.outcome:'')+' · '+combatStatus+(checks.length?'\n'+checks.join(' · '):''):'';
+ const outcome=r.combat?.target?'\nTarget: '+r.combat.target+(r.combat.defense==='flat'?' · Flat-footed':'')+(r.combat.outcome?' · '+r.combat.outcome:'')+' · '+combatStatus+(checks.length?'\n'+checks.join(' · '):''):'';
  const failure=r.spellFailure,armorCheck=failure?'\nArmor spell failure: '+failure.roll+' vs '+failure.chance+'% — '+(failure.failed?'failed':'passed'):'';
  if(r.descriptionOnly)return title+(r.mpSpent!==undefined?' · '+r.mpSpent+' MP':'')+(r.remainingInfusedAmmo!==undefined?' · '+r.remainingInfusedAmmo+' infused rounds remaining':'')+(r.remainingUses!==undefined?' · '+r.remainingUses+' usage remaining':'')+armorCheck+'\n'+r.description;
  if(!['weapon','spell','ability'].includes(r.kind))return label+': '+receipt(r,true);
