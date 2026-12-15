@@ -1,6 +1,8 @@
 import {NPC_NOTE_LIMIT,parseNpcStatBlock} from '../features/characters/npc-stat-block.mjs';
 import {recordId} from './record-id.mjs';
 import {npcCatalogTag} from '../features/characters/npc-library.mjs';
+import {tagChoices} from '../features/tag-groups.mjs';
+import {tag as tagIcon} from './admin-icons.mjs';
 
 const endpoint='/api/v1/admin/npcs';
 export function mountNpcDirectory(){
@@ -26,6 +28,8 @@ export function mountNpcDirectory(){
  <div class="actions"><button type="button" class="button" data-cancel-npc>Cancel</button><button class="button primary" type="submit">Save NPC</button></div>
  </form></dialog>`;
  const dialog=root.querySelector('dialog'),form=root.querySelector('[data-npc-create]');
+ root.insertAdjacentHTML('beforeend','<dialog data-companion-party-dialog aria-label="Companion parties"><form><h2>Companion parties</h2><div data-companion-party-options></div><p role="status"></p><div class="actions"><button type="submit" class="button primary">Save</button><button type="button" class="button" data-cancel-companion-party>Cancel</button></div></form></dialog>');
+ const partyDialog=root.querySelector('[data-companion-party-dialog]');let partyRecord=null,partyBusy=false;
  const status=root.querySelector('[data-npc-status]'),list=root.querySelector('[data-npc-list]');
  const more=root.querySelector('[data-more-npcs]'),add=root.querySelector('[data-add-npc]'),search=root.querySelector('[data-find-npc]');
  const name=form.elements.name,markdown=form.elements.markdown,preview=root.querySelector('[data-npc-preview]'),error=root.querySelector('[data-npc-error]');
@@ -68,7 +72,11 @@ export function mountNpcDirectory(){
     const label=character.tag||npcCatalogTag(category);
     tag.className='npc-library-tag';tag.dataset.npcTag=label;
     tag.textContent=label==='companion'?'Companion':label==='bestiary'?'Bestiary':'NPC';
-    article.append(link,tag);list.append(article);
+    article.append(link,tag);
+    if(label==='companion'){
+     const button=document.createElement('button');button.type='button';button.className='icon-button';button.dataset.companionParty=character.id;button.title='Manage parties';button.setAttribute('aria-label','Manage parties for '+character.name);button.innerHTML=tagIcon;article.append(button);
+    }
+    list.append(article);
    }
    cursor=result.nextCursor;more.hidden=!cursor;
    status.textContent=list.children.length?'':query?'No matching '+(category==='companions'?'companions':category==='bestiary'?'Bestiary creatures':'NPCs')+'.':
@@ -77,6 +85,26 @@ export function mountNpcDirectory(){
   }catch(reason){if(!signal.aborted&&turn===generation)status.textContent=reason.message;}
   finally{if(turn===generation)more.disabled=false;}
  }
+ list.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-companion-party]');if(!button||partyBusy)return;
+  partyBusy=true;button.disabled=true;
+  try{
+   const result=await request('/api/v1/character-records/'+encodeURIComponent(button.dataset.companionParty));if(signal.aborted)return;
+   partyRecord=result.character;const choices=(result.availableTags||[]).filter(t=>t.kind==='party');
+   partyDialog.querySelector('[data-companion-party-options]').innerHTML=tagChoices(choices,{selected:partyRecord.tags,name:'partyTags'});
+   partyDialog.querySelector('[role=status]').textContent='';partyDialog.showModal();
+  }catch(reason){if(!signal.aborted)status.textContent=reason.message;}finally{partyBusy=false;button.disabled=false;}
+ },{signal});
+ partyDialog.querySelector('[data-cancel-companion-party]').addEventListener('click',()=>{if(!partyBusy)partyDialog.close();},{signal});
+ partyDialog.querySelector('form').addEventListener('submit',async event=>{
+  event.preventDefault();if(partyBusy||!partyRecord)return;partyBusy=true;
+  const submit=event.target.querySelector('[type=submit]');submit.disabled=true;
+  try{
+   const previousParties=new Set((partyRecord.partyTags||[]).map(t=>t.id)),others=(partyRecord.tags||[]).filter(id=>!previousParties.has(id));
+   await request('/api/v1/character-records/'+encodeURIComponent(partyRecord.id),{op:'tags',revision:partyRecord.revision,tagIds:[...others,...new FormData(event.target).getAll('partyTags')]});
+   if(!signal.aborted){partyDialog.close();status.textContent='Companion parties saved.';}
+  }catch(reason){if(!signal.aborted)partyDialog.querySelector('[role=status]').textContent=reason.message;}finally{partyBusy=false;submit.disabled=false;}
+ },{signal});
  function showPreview(fallbackName=''){
   const parsed=parseNpcStatBlock(markdown.value),data=parsed.data,stats=data.npcStats;
   const suggestedName=parsed.name||fallbackName;
@@ -137,5 +165,5 @@ export function mountNpcDirectory(){
   }catch(reason){if(!signal.aborted)error.textContent=reason.message;}
   finally{saving=save.disabled=false;}
  },{signal});
- selectCategory('npc');return ()=>{clearTimeout(searchTimer);dialog.close();control.abort();};
+ selectCategory('npc');return ()=>{clearTimeout(searchTimer);dialog.close();partyDialog.close();control.abort();};
 }
