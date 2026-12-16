@@ -177,29 +177,26 @@ export function renderNpcCombatDetails(data={},kind='defense'){
   '<div class="cs-npc-popup-edit">'+edit('npcCombatDefense','defense and saves')+edit('npcCombatDefenseText','defense details')+'</div></div>';
 }
 
-function renderCompanionHealth(data={}){
- const current=Number.isFinite(data.hp_curr)?data.hp_curr:null;
- const max=Number.isFinite(data.hp_max)?data.hp_max:null;
- const temp=Number.isFinite(data.hp_temp)?data.hp_temp:null;
- const ready=current!==null&&max!==null;
- return '<section class="cs-card cs-companion-health" aria-label="Companion hit points">'+
-  '<div class="cs-card-title"><h2>Hit points</h2>'+edit('npcHealth','companion hit points')+'</div>'+
-  (ready?'<div class="cs-companion-hp-summary"><span>HP</span><strong>'+e(current)+' / '+e(max)+'</strong></div>'+
-   '<div class="cs-resource-controls"><button type="button" data-resource="hp_curr" data-delta="-1" aria-label="Decrease companion HP">−</button>'+
-   '<input type="number" step="1" data-resource-input="hp_curr" aria-label="Current companion HP" value="'+e(current)+'">'+
-   '<button type="button" data-resource="hp_curr" data-delta="1" aria-label="Increase companion HP">+</button></div>'
-   :'<p class="cs-caption">Set current and maximum HP using Edit.</p>')+
-  (temp!==null?'<small class="cs-companion-temp-hp">Temporary HP: '+e(temp)+'</small>':'')+'</section>';
+function resourceControls(label,current,key,companion=false){
+ const mana=companion&&key==='mp_curr';
+ return `<div class="cs-resource-controls">
+  <button type="button" data-resource="${key}" data-delta="-1" aria-label="Decrease ${label}"${mana&&current===0?' disabled':''}>−</button>
+  <input type="number" data-resource-input="${key}" value="${current}" aria-label="Current ${label}" step="${companion?'1':'any'}"${mana?' min="0"':''}>
+  <button type="button" data-resource="${key}" data-delta="1" aria-label="Increase ${label}">+</button>
+ </div>`;
 }
-function renderCompanionMana(data={}){
- const current=Math.max(0,number(data.mp_curr)),max=Math.max(0,number(data.mp_max));
- return '<section class="cs-card cs-companion-mana" aria-label="Companion magic points">'+
-  '<div class="cs-card-title"><h2>Magic points</h2>'+edit('npcMana','companion magic points')+'</div>'+
-  '<div class="cs-companion-hp-summary"><span>MP</span><strong>'+e(current)+'/'+e(max)+'</strong></div>'+
-  '<progress aria-label="Companion MP" max="'+(max||1)+'" value="'+Math.min(current,max)+'" title="'+e(current)+' / '+e(max)+' MP"></progress>'+
-  '<div class="cs-resource-controls"><button type="button" data-resource="mp_curr" data-delta="-1" aria-label="Decrease companion MP" '+(current===0?'disabled':'')+'>−</button>'+
-  '<input type="number" min="0" step="1" data-resource-input="mp_curr" aria-label="Current companion MP" value="'+e(current)+'">'+
-  '<button type="button" data-resource="mp_curr" data-delta="1" aria-label="Increase companion MP">+</button></div></section>';
+function companionResource(data,key){
+ const health=key==='hp_curr',label=health?'HP':'MP';
+ const max=Math.max(0,number(health?data.hp_max:data.mp_max));
+ const current=health?number(data.hp_curr):Math.max(0,number(data.mp_curr));
+ const ready=!health||Number.isFinite(data.hp_curr)&&Number.isFinite(data.hp_max);
+ const temp=health?number(data.hp_temp):0;
+ return `<section class="cs-resource cs-resource-${health?'hp':'mp'}">
+  <div><h2>${label}</h2><span>/ ${max}</span>${edit(health?'npcHealth':'npcMana','companion '+label)}</div>
+  ${ready?resourceControls('companion '+label,current,key,true):'<p class="cs-caption">Set current and maximum HP using Edit.</p>'}
+  ${ready?'<progress aria-label="Companion '+label+'" max="'+(max||1)+'" value="'+Math.min(max,Math.max(0,current))+'" title="'+current+' / '+max+' '+label+'"></progress>':''}
+  ${temp>0?'<small class="cs-companion-temp-hp">Temporary HP: '+temp+'</small>':''}
+ </section>`;
 }
 function renderCompanionProgression(data={}){
  const variants=Array.isArray(data.npcVariants)?data.npcVariants.slice(0,30):[];
@@ -246,7 +243,7 @@ function renderNpcSheet(data={}, {companion=false}={}){
  const defense='<button type="button" class="cs-combat-tile cs-ac-tile" data-combat-details="defense" aria-label="Show NPC defenses and saving throws'+(acKnown?'; AC '+stats.ac:'')+'" title="AC, defenses and saves"><svg class="cs-ac-outline" viewBox="0 0 100 116" aria-hidden="true"><path d="M50 4 92 19v35c0 27-42 57-42 57S8 81 8 54V19Z"/></svg><span class="cs-combat-label">AC</span>'+(acKnown?'<strong>'+stats.ac+'</strong>':'')+'</button>';
  return '<div class="cs-npc-sheet'+(companion?' cs-companion-sheet':'')+'">'+nav+
   '<section class="cs-npc-panel" data-npc-panel="combat" role="tabpanel" aria-label="Combat">'+
-  (companion?renderCompanionHealth(data)+renderCompanionMana(data):'')+
+  (companion?'<div class="cs-resources">'+companionResource(data,'hp_curr')+companionResource(data,'mp_curr')+'</div>':'')+
   '<div class="cs-npc-combat-summary cs-combat-summary">'+attack+defense+'</div>'+
   collectionBlock('weapons',data,'',{npc:true})+'</section>'+
   '<section class="cs-npc-panel" data-npc-panel="core" role="tabpanel" aria-label="Core" hidden>'+
@@ -264,7 +261,7 @@ function renderNpcSheet(data={}, {companion=false}={}){
   card('Feats',featRows+(details.feats?pairs(['feats']):''),edit('npcFeats','feats')+'<button type="button" class="cs-icon" data-add-entry="feats" aria-label="Add feat">+</button>')+
   '</section></div>';
 }
-function resource(label,current,max,key,temp,favorite=false,{spellAbility=null,showEdit=true}={}){return `<section class="cs-resource ${key==='mp_curr'?'cs-resource-mp':'cs-resource-hp'}"><div><h2>${label}</h2><span>/ ${max}</span>${showEdit?edit(key==='hp_curr'?'hp':'mp',label):''}<button type="button" class="cs-favorite" data-resource-favorite="${key==='hp_curr'?'hp_favorite':'mp_favorite'}" aria-label="Favorite ${label}" aria-pressed="${favorite===true}">${icons.favorites}</button></div><div class="cs-resource-controls"><button type="button" data-resource="${key}" data-delta="-1" aria-label="Decrease ${label}">−</button><input type="number" data-resource-input="${key}" value="${current}" aria-label="Current ${label}" step="any"><button type="button" data-resource="${key}" data-delta="1" aria-label="Increase ${label}">+</button></div>${spellAbility?'<select class="cs-spell-ability-select" data-spell-ability aria-label="Spell ability">'+abilities.map(a=>'<option value="'+a+'"'+(spellAbility===a?' selected':'')+'>'+a.toUpperCase()+'</option>').join('')+'</select>':''}${key==='hp_curr'?(number(temp)>0?'<div class="cs-temp-hp"><span>Temp HP</span><button type="button" class="cs-icon" data-temp-hp-delta="-1" aria-label="Decrease temporary HP">−</button><input type="number" min="0" step="1" data-resource-input="hp_temp" value="'+number(temp)+'" aria-label="Temporary HP"><button type="button" class="cs-icon" data-temp-hp-delta="1" aria-label="Increase temporary HP">+</button></div>':'<button type="button" class="cs-text-button" data-add-temp-hp>Add temp HP</button>'):''}</section>`;}
+function resource(label,current,max,key,temp,favorite=false,{spellAbility=null,showEdit=true}={}){return `<section class="cs-resource ${key==='mp_curr'?'cs-resource-mp':'cs-resource-hp'}"><div><h2>${label}</h2><span>/ ${max}</span>${showEdit?edit(key==='hp_curr'?'hp':'mp',label):''}<button type="button" class="cs-favorite" data-resource-favorite="${key==='hp_curr'?'hp_favorite':'mp_favorite'}" aria-label="Favorite ${label}" aria-pressed="${favorite===true}">${icons.favorites}</button></div>${resourceControls(label,current,key)}${spellAbility?'<select class="cs-spell-ability-select" data-spell-ability aria-label="Spell ability">'+abilities.map(a=>'<option value="'+a+'"'+(spellAbility===a?' selected':'')+'>'+a.toUpperCase()+'</option>').join('')+'</select>':''}${key==='hp_curr'?(number(temp)>0?'<div class="cs-temp-hp"><span>Temp HP</span><button type="button" class="cs-icon" data-temp-hp-delta="-1" aria-label="Decrease temporary HP">−</button><input type="number" min="0" step="1" data-resource-input="hp_temp" value="'+number(temp)+'" aria-label="Temporary HP"><button type="button" class="cs-icon" data-temp-hp-delta="1" aria-label="Increase temporary HP">+</button></div>':'<button type="button" class="cs-text-button" data-add-temp-hp>Add temp HP</button>'):''}</section>`;}
 const search=()=>'<label class="cs-search"><span class="sr-only">Find an entry</span><input type="search" data-sheet-search placeholder="Find an entry…"></label>';
 export function collectionBlock(key,d,query='',{category='All',level=null,npc=false,weaponView='Weapon'}={}){
  if(key==='weapons'){

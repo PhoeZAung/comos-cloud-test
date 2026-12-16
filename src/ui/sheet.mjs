@@ -827,7 +827,7 @@ function mountCharacterSheet(tabs,switchTo,{snapshot=null,initialRequest=null,on
      openDialog(selection?.title||(kind==='npcStats'?'NPC stats':'Stat block details'),
       visibleKeys,character.data[kind]||{},{action:kind,collection:kind});return;
     }
-    if(group==='npcHealth'){openDialog('NPC HP',['hp_curr','hp_max','hp_temp'],character.data,{action:'fields',collection:'npcHealth'});return;}
+    if(group==='npcHealth'){openDialog(character.data.npcCategory==='companions'?'Companion HP':'NPC HP',['hp_curr','hp_max','hp_temp'],character.data,{action:'fields',collection:'npcHealth'});return;}
     if(group==='npcMana'&&character.data.npcCategory==='companions'){openDialog('Companion MP',['mp_curr','mp_max'],{...character.data,mp_curr:character.data.mp_curr??0,mp_max:character.data.mp_max??0},{action:'fields',collection:'npcHealth'});return;}
    }
    const values={...character.data},s=sheetStats(values);if(group==='resources'){values.mp_curr=s.mp;values.mp_class=values.mp_class??s.mpMax;values.mp_bonus=values.mp_bonus??0;}if(group==='currency')values.currency_gil=values.currency_gil??values.gil??0;

@@ -1,6 +1,7 @@
 import {NPC_NOTE_LIMIT,parseNpcStatBlock} from '../features/characters/npc-stat-block.mjs';
 import {recordId} from './record-id.mjs';
 import {npcCatalogTag} from '../features/characters/npc-library.mjs';
+import {tag as tagIcon} from './admin-icons.mjs';
 import {tagChoices} from '../features/tag-groups.mjs';
 
 const endpoint='/api/v1/admin/npcs';
@@ -26,7 +27,7 @@ export function mountNpcDirectory(){
  <p data-npc-preview role="status"></p><p data-npc-error role="alert"></p>
  <div class="actions"><button type="button" class="button" data-cancel-npc>Cancel</button><button class="button primary" type="submit">Save NPC</button></div>
  </form></dialog>
- <dialog data-companion-party-dialog aria-label="Companion party tags"><form data-companion-party-form><h2>Party tags</h2><div data-companion-party-choices></div><p role="status" data-companion-party-status></p><div class="actions"><button type="button" class="button" data-close-companion-party>Close</button><button type="submit" class="button primary">Save</button></div></form></dialog>`;
+ <dialog data-companion-party-dialog data-tags-dialog aria-label="Companion party tags"><form data-companion-party-form><h2>Party tags</h2><div data-companion-party-choices></div><p role="status" data-companion-party-status></p><div class="actions"><button type="button" class="button" data-close-companion-party>Close</button><button type="submit" class="button primary">Save</button></div></form></dialog>`;
  const dialog=root.querySelector('dialog'),form=root.querySelector('[data-npc-create]');
  const status=root.querySelector('[data-npc-status]'),list=root.querySelector('[data-npc-list]');
  const more=root.querySelector('[data-more-npcs]'),add=root.querySelector('[data-add-npc]'),search=root.querySelector('[data-find-npc]');
@@ -73,7 +74,11 @@ export function mountNpcDirectory(){
     article.append(link,tag);
     if(category==='companions'){
      const button=document.createElement('button');button.type='button';button.className='icon-button';button.dataset.companionParty=character.id;button.title='Manage party tags';button.setAttribute('aria-label','Manage party tags for '+character.name);
-     button.textContent='Party tags';article.append(button);
+     const controls=document.createElement('div');
+     controls.className='character-controls';
+     button.innerHTML=tagIcon;
+     controls.append(button);
+     article.append(controls);
     }
     list.append(article);
    }
@@ -90,8 +95,9 @@ export function mountNpcDirectory(){
   partyLoading=true;button.disabled=true;
   try{
    const result=await request('/api/v1/character-records/'+encodeURIComponent(button.dataset.companionParty));if(signal.aborted)return;
-   partyRecord=result.character;const partyTags=result.availableTags.filter(tag=>tag.kind==='party');const ids=new Set(partyTags.map(tag=>tag.id));otherTags=partyRecord.tags.filter(id=>!ids.has(id));
+   partyRecord=result.character;const partyTags=result.availableTags.filter(tag=>(tag.kind||'party')==='party');const ids=new Set(partyTags.map(tag=>tag.id));otherTags=partyRecord.tags.filter(id=>!ids.has(id));
    partyDialog.querySelector('[data-companion-party-choices]').innerHTML=tagChoices(partyTags,{selected:partyRecord.tags,name:'tags',attribute:'data-companion-party-tag'});
+   partyForm.querySelector('h2').textContent=partyRecord.name;
    partyStatus.textContent='';partyDialog.showModal();
   }catch(reason){if(!signal.aborted)status.textContent=reason.message;}finally{partyLoading=false;button.disabled=false;}
  },{signal});

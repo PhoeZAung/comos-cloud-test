@@ -54,7 +54,11 @@ test('companion sheets track independent current, max and temporary HP while NPC
  assert.match(rendered,/data-edit-stats="npcHealth"/);
  assert.match(rendered,/Current companion HP/);
  assert.match(rendered,/Current companion MP/);
- assert.match(rendered,/<strong>0\/0<\/strong>/);
+ assert.match(rendered,/class="cs-resources"/);
+ assert.match(rendered,/class="cs-resource cs-resource-hp"/);
+ assert.match(rendered,/class="cs-resource cs-resource-mp"/);
+ assert.match(rendered,/title="0 \/ 0 MP"/);
+ assert.match(rendered,/data-edit-stats="npcMana"/);
  assert.match(rendered,/<progress aria-label="Companion MP"/);
  assert.match(rendered,/11 \/ 15/);
  assert.match(rendered,/Temporary HP: 3/);
