@@ -12,26 +12,33 @@ import {mergeWizardData} from './editor-fields.mjs';
 import {compileBuild,levelUpBuild,appendClassBuild} from '../../src/features/characters/rules/build.mjs';
 import {LORE_ADMIN_TAG_ID} from '../lore/access.mjs';
 import {statusRoster,characterPortrait,STATUS_LIMIT} from './owlbear-status.mjs';
+import {PARTY_MEMBER_SQL,partyGroupMembers,setPartyGroupVisibility} from './party-members.mjs';
 export function createDirectoryRoutes({db,sessions,adminUids,origin,items}){
  const admins=new Set(adminUids),streams=new Map(),publicParty=createPublicPartyRoutes(db);
  const tags=()=>db.prepare('SELECT * FROM character_tags ORDER BY name,id').all();
  return async(req,res,path,send)=>{
   if(await publicParty(req,res,path,send))return true;
   const recordPath='/api/v1/character-records/',isRecord=path.startsWith(recordPath);
-  if(![npcDirectoryPath,'/api/v1/admin/directory','/api/v1/admin/tags','/api/v1/admin/owlbear-status','/api/v1/admin/owlbear-portrait'].includes(path)&&!isRecord)return false;
+  if(![npcDirectoryPath,'/api/v1/admin/directory','/api/v1/admin/tags','/api/v1/admin/owlbear-status','/api/v1/admin/owlbear-portrait','/api/v1/admin/party-visibility'].includes(path)&&!isRecord)return false;
   if(!['GET','POST'].includes(req.method)){send(405,{error:'method_not_allowed'});return true;}
   if(req.method==='POST'&&(req.headers.origin!==origin||req.headers['sec-fetch-site']==='cross-site')){send(403,{error:'origin_not_allowed'});return true;}
   try{
    const session=await adminSession(req,sessions,admins);if(!session){send(401,{error:'sign_in_required'});return true;}
    const url=new URL(req.url,origin);
    if(!isRecord&&!session.admin){send(403,{error:'admin_required'});return true;}
+   if(path==='/api/v1/admin/party-visibility'){
+    if(req.method!=='POST'){send(405,{error:'method_not_allowed'});return true;}
+    const body=await adminJson(req);
+    if(!body||Object.keys(body).sort().join(',')!=='partyId,visible')throw Error('Invalid party visibility setting.');
+    const result=setPartyGroupVisibility(db,body.partyId,body.visible);publicParty.refresh();send(200,result);return true;
+   }
    if(path===npcDirectoryPath){await npcDirectory({req,url,db,ownerId:session.user.id,send});return true;}
    if(['/api/v1/admin/owlbear-status','/api/v1/admin/owlbear-portrait'].includes(path)){
     if(req.method!=='GET'){send(405,{error:'method_not_allowed'});return true;}
     if(path.endsWith('/owlbear-status')){if(url.search)throw Error('Unsupported status query.');send(200,{characters:statusRoster(db)});}
     else{
      if([...url.searchParams.keys()].some(key=>key!=='characterId'))throw Error('Unsupported portrait query.');
-     const row=db.prepare("SELECT d.data_json FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.id=? AND c.archived=0 AND c.kind='player'").get(url.searchParams.get('characterId')||'');
+     const row=db.prepare(`SELECT d.data_json FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.id=? AND c.archived=0 AND ${PARTY_MEMBER_SQL}`).get(url.searchParams.get('characterId')||'');
      const data=row?JSON.parse(row.data_json):null;
      if(data?.owlbearStatusVisible!==true){send(404,{error:'not_found'});return true;}
      send(200,{portrait:characterPortrait(data)});
@@ -44,11 +51,11 @@ export function createDirectoryRoutes({db,sessions,adminUids,origin,items}){
     if(url.searchParams.get('groupBy')==='party'){
      const partyId=url.searchParams.get('partyTagId');
      if(partyId){
-      const rows=db.prepare("SELECT c.id,c.name,c.revision,json_extract(d.data_json,'$.owlbearStatusVisible') AS owlbearStatusVisible FROM characters c JOIN character_tag_links l ON l.character_id=c.id JOIN character_tags t ON t.id=l.tag_id LEFT JOIN character_details d ON d.character_id=c.id WHERE t.id=? AND t.kind='party' AND c.archived=0 AND c.kind='player' AND c.id>? AND (instr(lower(c.name),lower(?))>0 OR instr(lower(t.name),lower(?))>0) ORDER BY c.id LIMIT 21").all(partyId,cursor,q,q);
+      const rows=db.prepare(`SELECT c.id,c.name,c.kind,c.revision,json_extract(d.data_json,'$.owlbearStatusVisible') AS owlbearStatusVisible FROM characters c JOIN character_tag_links l ON l.character_id=c.id JOIN character_tags t ON t.id=l.tag_id LEFT JOIN character_details d ON d.character_id=c.id WHERE t.id=? AND t.kind='party' AND c.archived=0 AND ${PARTY_MEMBER_SQL} AND c.id>? AND (instr(lower(c.name),lower(?))>0 OR instr(lower(t.name),lower(?))>0) ORDER BY c.id LIMIT 21`).all(partyId,cursor,q,q);
       send(200,{characters:rows.slice(0,20).map(c=>({...c,owlbearStatusVisible:c.owlbearStatusVisible===1,tags:db.prepare('SELECT t.* FROM character_tags t JOIN character_tag_links l ON l.tag_id=t.id WHERE l.character_id=?').all(c.id)})),nextCursor:rows.length>20?rows[19].id:null});
      }else{
-      const rows=db.prepare("SELECT t.id,t.name,(SELECT count(*) FROM character_tag_links l JOIN characters c ON c.id=l.character_id WHERE l.tag_id=t.id AND c.archived=0 AND c.kind='player') AS characterCount FROM character_tags t WHERE t.kind='party' AND t.id>? AND (instr(lower(t.name),lower(?))>0 OR EXISTS(SELECT 1 FROM character_tag_links l JOIN characters c ON c.id=l.character_id WHERE l.tag_id=t.id AND c.archived=0 AND c.kind='player' AND instr(lower(c.name),lower(?))>0)) ORDER BY t.id LIMIT 51").all(cursor,q,q);
-      send(200,{parties:rows.slice(0,50),nextCursor:rows.length>50?rows[49].id:null});
+      const rows=db.prepare(`SELECT t.id,t.name FROM character_tags t WHERE t.kind='party' AND t.id>? AND (instr(lower(t.name),lower(?))>0 OR EXISTS(SELECT 1 FROM character_tag_links l JOIN characters c ON c.id=l.character_id LEFT JOIN character_details d ON d.character_id=c.id WHERE l.tag_id=t.id AND c.archived=0 AND ${PARTY_MEMBER_SQL} AND instr(lower(c.name),lower(?))>0)) ORDER BY t.id LIMIT 51`).all(cursor,q,q);
+      send(200,{parties:rows.slice(0,50).map(row=>{const members=partyGroupMembers(db,row.id);return {...row,characterCount:members.length,visibleCount:members.filter(member=>member.visible===1).length};}),nextCursor:rows.length>50?rows[49].id:null});
      }return true;
     }
     if(ownerId){const rows=db.prepare("SELECT c.id,c.name,c.revision,json_extract(d.data_json,'$.owlbearStatusVisible') AS owlbearStatusVisible FROM characters c JOIN users u ON u.id=c.owner_id LEFT JOIN character_details d ON d.character_id=c.id WHERE c.owner_id=? AND c.archived=0 AND c.kind='player' AND c.id>? AND (instr(lower(c.name),lower(?))>0 OR instr(lower(u.display_name),lower(?))>0) ORDER BY c.id LIMIT 21").all(ownerId,cursor,q,q);send(200,{characters:rows.slice(0,20).map(c=>({...c,owlbearStatusVisible:c.owlbearStatusVisible===1,tags:db.prepare('SELECT t.* FROM character_tags t JOIN character_tag_links l ON l.tag_id=t.id WHERE l.character_id=?').all(c.id)})),nextCursor:rows.length>20?rows[19].id:null});}
@@ -84,7 +91,7 @@ export function createDirectoryRoutes({db,sessions,adminUids,origin,items}){
    else data.skills=sheetSkills(data);
    if(req.method==='POST'){
     const change=await adminJson(req,230000);
-    if(npc&&(!['sheet','roll','edit','archive','wizard'].includes(change.op)||change.op==='wizard'&&change.step!=='identity'))throw Error('This action is only available for player characters.');
+    if(npc&&(!['sheet','roll','edit','archive','wizard',...(data.npcCategory==='companions'?['tags','owlbear-status']:[])].includes(change.op)||change.op==='wizard'&&change.step!=='identity'))throw Error('This action is only available for player characters.');
     if(change.op==='archive'&&(Object.keys(change).sort().join(',')!=='confirmName,op,revision'||change.confirmName!==c.name)){send(400,{error:'invalid_request',message:'Confirm the exact character name to delete.'});return true;}if(change.op==='roll'){const result=await publishRoll({db,userId:session.user.id,character:{...c,data},change,origin});publicParty.refresh();send(200,result);return true;}if(change.revision!==c.revision){send(409,{error:'conflict',message:'This character changed. Reload before saving.'});return true;}
     db.exec('BEGIN IMMEDIATE');try{
      if(db.prepare('SELECT revision FROM characters WHERE id=?').get(id).revision!==change.revision)throw Object.assign(Error('Character changed. Reload before saving.'),{httpStatus:409});
@@ -97,7 +104,7 @@ export function createDirectoryRoutes({db,sessions,adminUids,origin,items}){
      }else if(change.op==='owlbear-status'){
       if(!session.admin)throw Object.assign(Error('Administrator access required.'),{httpStatus:403});
       if(Object.keys(change).sort().join(',')!=='op,revision,visible'||typeof change.visible!=='boolean')throw Error('Invalid Owlbear status setting.');
-      if(change.visible&&data.owlbearStatusVisible!==true){const count=db.prepare("SELECT count(*) AS count FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.archived=0 AND c.kind='player' AND json_extract(d.data_json,'$.owlbearStatusVisible')=1").get().count;if(count>=STATUS_LIMIT)throw Error('Choose up to '+STATUS_LIMIT+' characters for the Owlbear status overlay.');}
+      if(change.visible&&data.owlbearStatusVisible!==true){const count=db.prepare(`SELECT count(*) AS count FROM characters c JOIN character_details d ON d.character_id=c.id WHERE c.archived=0 AND ${PARTY_MEMBER_SQL} AND json_extract(d.data_json,'$.owlbearStatusVisible')=1`).get().count;if(count>=STATUS_LIMIT)throw Error('Choose up to '+STATUS_LIMIT+' characters for the Owlbear status overlay.');}
       data.owlbearStatusVisible=change.visible;
       db.prepare('INSERT INTO character_details(character_id,data_json) VALUES(?,?) ON CONFLICT(character_id) DO UPDATE SET data_json=excluded.data_json').run(id,JSON.stringify(data));
      }else if(change.op==='sheet'){

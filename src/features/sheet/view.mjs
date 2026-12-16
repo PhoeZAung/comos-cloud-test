@@ -191,6 +191,16 @@ function renderCompanionHealth(data={}){
    :'<p class="cs-caption">Set current and maximum HP using Edit.</p>')+
   (temp!==null?'<small class="cs-companion-temp-hp">Temporary HP: '+e(temp)+'</small>':'')+'</section>';
 }
+function renderCompanionMana(data={}){
+ const current=Math.max(0,number(data.mp_curr)),max=Math.max(0,number(data.mp_max));
+ return '<section class="cs-card cs-companion-mana" aria-label="Companion magic points">'+
+  '<div class="cs-card-title"><h2>Magic points</h2>'+edit('npcMana','companion magic points')+'</div>'+
+  '<div class="cs-companion-hp-summary"><span>MP</span><strong>'+e(current)+'/'+e(max)+'</strong></div>'+
+  '<progress aria-label="Companion MP" max="'+(max||1)+'" value="'+Math.min(current,max)+'" title="'+e(current)+' / '+e(max)+' MP"></progress>'+
+  '<div class="cs-resource-controls"><button type="button" data-resource="mp_curr" data-delta="-1" aria-label="Decrease companion MP" '+(current===0?'disabled':'')+'>−</button>'+
+  '<input type="number" min="0" step="1" data-resource-input="mp_curr" aria-label="Current companion MP" value="'+e(current)+'">'+
+  '<button type="button" data-resource="mp_curr" data-delta="1" aria-label="Increase companion MP">+</button></div></section>';
+}
 function renderCompanionProgression(data={}){
  const variants=Array.isArray(data.npcVariants)?data.npcVariants.slice(0,30):[];
  if(!variants.length)return '';
@@ -236,7 +246,7 @@ function renderNpcSheet(data={}, {companion=false}={}){
  const defense='<button type="button" class="cs-combat-tile cs-ac-tile" data-combat-details="defense" aria-label="Show NPC defenses and saving throws'+(acKnown?'; AC '+stats.ac:'')+'" title="AC, defenses and saves"><svg class="cs-ac-outline" viewBox="0 0 100 116" aria-hidden="true"><path d="M50 4 92 19v35c0 27-42 57-42 57S8 81 8 54V19Z"/></svg><span class="cs-combat-label">AC</span>'+(acKnown?'<strong>'+stats.ac+'</strong>':'')+'</button>';
  return '<div class="cs-npc-sheet'+(companion?' cs-companion-sheet':'')+'">'+nav+
   '<section class="cs-npc-panel" data-npc-panel="combat" role="tabpanel" aria-label="Combat">'+
-  (companion?renderCompanionHealth(data):'')+
+  (companion?renderCompanionHealth(data)+renderCompanionMana(data):'')+
   '<div class="cs-npc-combat-summary cs-combat-summary">'+attack+defense+'</div>'+
   collectionBlock('weapons',data,'',{npc:true})+'</section>'+
   '<section class="cs-npc-panel" data-npc-panel="core" role="tabpanel" aria-label="Core" hidden>'+
