@@ -17,7 +17,7 @@ function render(){
   if(!card){
    const node=document.createElement('article');
    node.className='party-person';
-   node.innerHTML='<div class="party-portrait">'+person+'</div><div class="party-info"><strong class="party-name"></strong><div class="party-health" role="meter"><span></span></div><div class="party-values"><button class="hp" data-key="hp"></button><button class="mp" data-key="mp"></button></div><button class="party-ac" aria-expanded="false"></button><div class="party-defenses" hidden><span class="party-defense-values"></span><button type="button" class="party-defense-edit" aria-label="Edit AC defenses" title="Edit AC, Touch, Flat-footed and CMD">✎</button></div></div>';
+   node.innerHTML='<div class="party-portrait">'+person+'</div><div class="party-info"><strong class="party-name"></strong><div class="party-health" role="meter"><span></span></div><div class="party-mana" role="meter" hidden><span></span></div><div class="party-values"><button class="hp" data-key="hp"></button><button class="mp" data-key="mp"></button></div><button class="party-ac" aria-expanded="false"></button><div class="party-defenses" hidden><span class="party-defense-values"></span><button type="button" class="party-defense-edit" aria-label="Edit AC defenses" title="Edit AC, Touch, Flat-footed and CMD">✎</button></div></div>';
    card={node,photo:node.querySelector('.party-portrait'),health:node.querySelector('.party-health')};cards.set(row.id,card);
    const ac=node.querySelector('.party-ac'),details=node.querySelector('.party-defenses');
    ac.onclick=()=>{
@@ -29,7 +29,7 @@ function render(){
    node.querySelector('.party-defense-edit').onclick=event=>{
     event.stopPropagation();
     const latest=state.party.find(value=>value.id===row.id);
-    if(!latest||(state.admin!==true&&!state.editableIds?.includes(row.id)))return;
+    if(!latest||latest.companion||(state.admin!==true&&!state.editableIds?.includes(row.id)))return;
     bus?.send({type:'party-ac-popup',id:row.id,requestId:crypto.randomUUID()});
    };
    for(const key of ['hp','mp']){
@@ -49,9 +49,11 @@ function render(){
   card.health.setAttribute('aria-valuenow',String(current));
   card.health.title='HP '+row.hp+' / '+maximum;
   card.health.firstElementChild.style.width=(maximum?100*current/maximum:0)+'%';
+  const mana=card.node.querySelector('.party-mana'),mpMax=Math.max(0,row.mpMax),mpNow=Math.max(0,Math.min(mpMax,row.mp));
+  mana.hidden=row.companion!==true;mana.setAttribute('aria-label',row.name+' MP');mana.setAttribute('aria-valuemin','0');mana.setAttribute('aria-valuemax',String(mpMax));mana.setAttribute('aria-valuenow',String(mpNow));mana.title='MP '+row.mp+' / '+mpMax;mana.firstElementChild.style.width=(mpMax?100*mpNow/mpMax:0)+'%';
   for(const key of ['hp','mp']){
-   const button=card[key],editable=state.admin||state.editableIds?.includes(row.id);
-   button.textContent=key.toUpperCase()+' '+row[key]+(editable&&size!=='compact'?' ✎':'');
+   const button=card[key],editable=state.admin||!row.companion&&state.editableIds?.includes(row.id);
+   button.textContent=key.toUpperCase()+' '+row[key]+(row.companion&&key==='mp'?'/'+row.mpMax:'')+(editable&&size!=='compact'&&!row.companion?' ✎':'');
    button.title=editable?'Edit '+row.name+' '+key.toUpperCase():'Read-only '+key.toUpperCase();
    button.setAttribute('aria-label',(editable?'Edit ':'View ')+row.name+' '+key.toUpperCase()+' '+row[key]);
    button.disabled=!editable;
@@ -61,7 +63,7 @@ function render(){
   card.node.querySelector('.party-ac').textContent='AC '+row.ac;
   card.node.querySelector('.party-defense-values').textContent=defenses(row);
   const edit=card.node.querySelector('.party-defense-edit'),editable=state.admin||state.editableIds?.includes(row.id);
-  edit.hidden=!editable;
+  edit.hidden=!editable||row.companion===true;
   edit.setAttribute('aria-label','Edit '+row.name+' AC, Touch, Flat-footed and CMD');
  }
  for(const [id,card] of cards)if(!active.has(id)){card.node.remove();cards.delete(id);}

@@ -23,7 +23,7 @@ export function sheetStats(d={}){
  const attack=(prefix,fallback)=>bab+mod(abilities.includes(d[prefix+'_ability'])?d[prefix+'_ability']:fallback)+size+n(prefix+'_temp');
  return {
   mods:Object.fromEntries(abilities.map(a=>[a,mod(a)])),hp:n('hp_curr'),hpMax:Math.max(0,n('hp_max')+n('hp_max_temp')),hpTemp:n('hp_temp'),
-  mp:has('mp')?n('mp')+n('mp_temp'):n('mp_curr'),mpMax:Math.max(0,has('mp_class','mp_bonus')?n('mp_class')+n('mp_bonus')+n('mp_max_temp'):number(d.mp_total_max??d.mp_max??d.mp_effective_max)),
+  mp:has('mp')?n('mp')+n('mp_temp'):n('mp_curr'),mpMax:Math.max(0,has('mp_class','mp_bonus')?n('mp_class')+n('mp_bonus')+n('mp_max_temp'):number(d.npcCategory==='companions'?d.mp_max:(d.mp_total_max??d.mp_max??d.mp_effective_max))),
   initiative:total('init_bonus',['dex','init_temp'],mod('dex')+n('init_temp')),bab,speed:encumbrance.effectiveSpeed,baseSpeed:encumbrance.baseSpeed,encumbrance,dexAcModifier,armorBonus,dodgeAcBonus,flatDexModifier,flatDodgeBonus,uncannyDodge,
   ac:armorClass('ac_total',['dex','ac_armor','ac_natural','ac_deflect','ac_dodge','ac_temp'],10+dexAcModifier+size+armorBonus+n('ac_natural')+n('ac_deflect')+dodgeAcBonus+n('ac_temp')),
   touch:armorClass('touch_ac_total',['dex','ac_deflect','ac_dodge','touch_temp'],10+dexAcModifier+size+n('ac_deflect')+dodgeAcBonus+n('touch_temp')),

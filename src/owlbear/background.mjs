@@ -19,7 +19,7 @@ async function start(){
  const popovers=new Map(),bars=new Map(),commits=new Map(),focus=initiativeFocus(OBR,buildShape);focus.setShowHidden(gm);let syncMenu=()=>Promise.resolve(),npcDirectory=null,npcDirectoryAt=0;
  const error=e=>void OBR.notification.show(e.message||String(e),'ERROR');
  const allowed=()=>gm&&admin;
-  const canEditParty=id=>Boolean(grant&&(allowed()||editableIds.has(id)));
+  const canEditParty=id=>Boolean(grant&&(allowed()||!party.find(row=>row.id===id)?.companion&&editableIds.has(id)));
  const rows=()=>battleRows(items,party);
  // Intelligence stays in GM memory, never in the shared token metadata.
  function npcIntelligence(id){
@@ -254,7 +254,7 @@ async function start(){
   }
   if(d.type==='party-ac-popup'){
    const row=party.find(item=>item.id===d.id);
-   if(!row||!canEditParty(d.id))throw Error('Only the character owner or GM can edit these defenses.');
+   if(!row||row.companion||!canEditParty(d.id))throw Error('Edit companion defenses on their saved sheet. Only the character owner or GM can edit player defenses.');
    const bounds=geometry().party||{x:170,y:90},width=274,height=270;
    const x=Math.max(0,Math.min(view[0]-width,Math.max(165,bounds.x+32)));
    const y=Math.max(0,Math.min(view[1]-height,Math.max(75,bounds.y+28)));
@@ -303,7 +303,7 @@ async function start(){
    const item=items.find(item=>item.id===d.id);if(!item||item.type!=='IMAGE'||item.layer!=='CHARACTER')throw Error('Select a character token.');
    if(item.metadata?.[BATTLE]?.enabled)return;
    if(rows().length>=100)throw Error('This scene already has 100 combatants.');
-   const matches=party.filter(row=>normalizeName(row.name)===normalizeName(tokenName(item))),site=matches.length===1?matches[0]:null;
+   const matches=party.filter(row=>!row.companion&&normalizeName(row.name)===normalizeName(tokenName(item))),site=!d.npcId&&!d.stats&&matches.length===1?matches[0]:null;
    const npc=!site&&!d.stats?await npcStatsForToken(tokenName(item),d.npcId):null;
    if(d.epoch!==epoch||!ready||!allowed())throw Error('Reconnect to the current scene.');
    if(d.npcId&&!npc)throw Error('Add AC and maximum HP to the saved sheet first.');

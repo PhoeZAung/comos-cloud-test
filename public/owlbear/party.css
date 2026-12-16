@@ -54,3 +54,11 @@ body[data-party-size="compact"] .party-defense-edit{min-width:18px;height:19px;p
 .party-ac-popup [role=status]{font-size:11px}
 
 .battle-setup fieldset{display:contents}.battle-setup fieldset[disabled]{display:none}.battle-setup select{min-width:0;max-width:180px;background:#171529;color:#f0eafe;border:1px solid #706290;border-radius:7px;padding:6px}
+
+/* Companion MP is a reference meter, including when maximum MP is zero. */
+.party-mana{height:4px;border-radius:3px;background:#324e73;overflow:hidden;margin:1px 0 2px}
+.party-mana span{display:block;height:100%;background:#8fc7ff;border-radius:3px}
+.party-person:has(.party-mana:not([hidden])) .party-values button{min-height:15px;padding:0}
+body[data-party-size="small"] .party-mana{height:3px;margin:1px 0}
+body[data-party-size="compact"] .party-mana{height:2px;margin:0}
+body[data-party-size="compact"] .party-person:has(.party-mana:not([hidden])) .party-values button{min-height:12px}

@@ -53,6 +53,9 @@ test('companion sheets track independent current, max and temporary HP while NPC
  assert.match(rendered,/cs-companion-sheet/);
  assert.match(rendered,/data-edit-stats="npcHealth"/);
  assert.match(rendered,/Current companion HP/);
+ assert.match(rendered,/Current companion MP/);
+ assert.match(rendered,/<strong>0\/0<\/strong>/);
+ assert.match(rendered,/<progress aria-label="Companion MP"/);
  assert.match(rendered,/11 \/ 15/);
  assert.match(rendered,/Temporary HP: 3/);
  assert.match(rendered,/data-resource="hp_curr" data-delta="-1"/);
@@ -63,10 +66,13 @@ test('companion sheets track independent current, max and temporary HP while NPC
  let a={...companion.data},b={...make('bestiary',{hp_curr:54,hp_max:54}).data};
  a=mergeSheetData(a,{action:'fields',fields:{hp_curr:7,hp_max:20,hp_temp:0}},{npc:true});
  assert.deepEqual([a.hp_curr,a.hp_max,a.hp_temp],[7,20,0]);
+ a=mergeSheetData(a,{action:'fields',fields:{mp_curr:0,mp_max:8}},{npc:true});
+ a=mergeSheetData(a,{action:'fields',fields:{mp_curr:3,mp_max:12}},{npc:true});
+ assert.deepEqual([a.mp_curr,a.mp_max,a.mp_total_max],[3,12,12]);
  assert.deepEqual([b.hp_curr,b.hp_max],[54,54],'Bestiary records remain untouched by companion HP edits');
  for(const other of ['npc','npc-codex','bestiary']){
   const html=renderSheetFrame(make(other,{hp_curr:54,hp_max:54}),'overview',{admin:true});
-  assert.doesNotMatch(html,/cs-companion-health|data-resource="hp_curr"|data-edit-stats="npcHealth"/);
+  assert.doesNotMatch(html,/cs-companion-health|cs-companion-mana|data-resource="hp_curr"|data-edit-stats="npcHealth"/);
  }
  const unset=renderSheetFrame(make('companions',{hp_curr:null,hp_max:null}),'overview',{admin:true});
  assert.match(unset,/Set current and maximum HP using Edit/);
